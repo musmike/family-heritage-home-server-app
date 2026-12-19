@@ -2,9 +2,9 @@ package com.musmike.familyheritage.unit.config;
 
 import tools.jackson.databind.ObjectMapper;
 import com.musmike.familyheritage.config.DataInitializer;
-import com.musmike.familyheritage.model.User;
-import com.musmike.familyheritage.model.enums.UserRole;
-import com.musmike.familyheritage.repository.UserRepository;
+import com.musmike.familyheritage.user.model.User;
+import com.musmike.familyheritage.user.model.enums.UserRole;
+import com.musmike.familyheritage.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

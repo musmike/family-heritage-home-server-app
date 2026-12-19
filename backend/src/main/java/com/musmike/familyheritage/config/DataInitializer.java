@@ -2,10 +2,10 @@ package com.musmike.familyheritage.config;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.musmike.familyheritage.dto.UserSeedDto;
-import com.musmike.familyheritage.model.enums.UserRole;
-import com.musmike.familyheritage.model.User;
-import com.musmike.familyheritage.repository.UserRepository;
+import com.musmike.familyheritage.user.dto.UserSeedDto;
+import com.musmike.familyheritage.user.model.enums.UserRole;
+import com.musmike.familyheritage.user.model.User;
+import com.musmike.familyheritage.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

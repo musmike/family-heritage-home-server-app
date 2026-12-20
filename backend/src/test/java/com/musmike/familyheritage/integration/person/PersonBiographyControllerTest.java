@@ -110,24 +110,24 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void shouldListFilterSortAndIncludeArchivedForAdmin() throws Exception {
         // Default list excludes archived (4 active people: Jan, Anna, Marek, Piotr)
-        mockMvc.perform(get("/biographies"))
+        mockMvc.perform(get("/people"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(4))
                 .andExpect(jsonPath("$.content", hasSize(4)));
 
         // Including archived returns 5 people
-        mockMvc.perform(get("/biographies").param("includeArchived", "true"))
+        mockMvc.perform(get("/people").param("includeArchived", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(5));
 
         // Search by place or name
-        mockMvc.perform(get("/biographies").param("search", "Gdańsk"))
+        mockMvc.perform(get("/people").param("search", "Gdańsk"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].givenName").value("Marek"));
 
         // Filter by sex = FEMALE
-        mockMvc.perform(get("/biographies").param("sex", "FEMALE"))
+        mockMvc.perform(get("/people").param("sex", "FEMALE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].givenName").value("Anna"))
@@ -140,19 +140,19 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
     @WithMockUser(username = "guest", roles = {"GUEST"})
     void shouldAllowGuestToViewAllFamilyMembersWhileHidingAdminRawGedcomData() throws Exception {
         // Guest sees all 4 active family members (including living Marek)
-        mockMvc.perform(get("/biographies"))
+        mockMvc.perform(get("/people"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(4))
                 .andExpect(jsonPath("$.content[*].givenName", hasItem("Marek")));
 
         // Guest can open living Marek's biography
-        mockMvc.perform(get("/biographies/{id}", livingChildId))
+        mockMvc.perform(get("/people/{id}", livingChildId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.givenName").value("Marek"))
                 .andExpect(jsonPath("$.rawGedcomData").value(nullValue()));
 
         // Guest opening deceased Jan's biography sees all children unmasked, while rawGedcomData is null
-        mockMvc.perform(get("/biographies/{id}", deceasedFatherId))
+        mockMvc.perform(get("/people/{id}", deceasedFatherId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.givenName").value("Jan"))
                 .andExpect(jsonPath("$.age").value(70))
@@ -167,7 +167,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void shouldReturnFullBiographyWithRelativesAndRawGedcomDataForAdmin() throws Exception {
         // Admin views Jan's biography -> sees all children unmasked AND rawGedcomData
-        mockMvc.perform(get("/biographies/{id}", deceasedFatherId))
+        mockMvc.perform(get("/people/{id}", deceasedFatherId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.givenName").value("Jan"))
                 .andExpect(jsonPath("$.surname").value("Kowalski"))
@@ -186,7 +186,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.rawGedcomData.gedUid").value("bio-uid-father"));
 
         // Admin views Marek's biography -> sees OriginFamily (parents Jan & Anna + sibling Piotr)
-        mockMvc.perform(get("/biographies/{id}", livingChildId))
+        mockMvc.perform(get("/people/{id}", livingChildId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.originFamilies[0].father.givenName").value("Jan"))
                 .andExpect(jsonPath("$.originFamilies[0].mother.givenName").value("Anna"))
@@ -293,7 +293,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
 
         // 1. Tomek (@I5@) was adopted by Husband (Jan), so biological father in tree MUST be null,
         // while biological mother (Anna) and maternal grandfather (Stanisław) ARE present!
-        mockMvc.perform(get("/biographies/{id}/ancestor-tree", tomekId).param("generations", "3"))
+        mockMvc.perform(get("/people/{id}/ancestor-tree", tomekId).param("generations", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.givenName").value("Tomek"))
                 .andExpect(jsonPath("$.father").value(nullValue()))
@@ -301,7 +301,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.mother.father.givenName").value("Stanisław"));
 
         // 2. Living Marek (@I3@) viewed by GUEST: Marek and his biological parents (Jan & Anna) are visible!
-        mockMvc.perform(get("/biographies/{id}/ancestor-tree", marekId).param("generations", "3"))
+        mockMvc.perform(get("/people/{id}/ancestor-tree", marekId).param("generations", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.givenName").value("Marek"))
                 .andExpect(jsonPath("$.surname").value("Kowalski"))
@@ -316,14 +316,14 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.mother.weddingDateText").value("10.06.1948"));
 
         // 3. When requesting 2 generations for Tomek, Mother Anna is on the outer edge and has hasMoreAncestors = true
-        mockMvc.perform(get("/biographies/{id}/ancestor-tree", tomekId).param("generations", "2"))
+        mockMvc.perform(get("/people/{id}/ancestor-tree", tomekId).param("generations", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mother.givenName").value("Anna"))
                 .andExpect(jsonPath("$.mother.hasMoreAncestors").value(true));
 
         // 4. When viewing Father Jan as proband, his biological children (Marek & Piotr) are returned in children list,
         // while adopted Tomek is excluded from biological children
-        mockMvc.perform(get("/biographies/{id}/ancestor-tree", deceasedFatherId).param("generations", "2"))
+        mockMvc.perform(get("/people/{id}/ancestor-tree", deceasedFatherId).param("generations", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.children", hasSize(2)));
     }
@@ -333,14 +333,14 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void shouldGetAndSetDefaultProbandForAdmin() throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/biographies/{id}/default-proband", livingChildId)
+                        .put("/people/{id}/default-proband", livingChildId)
                         .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "csrf-1"))
                         .header("X-XSRF-TOKEN", "csrf-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(livingChildId))
                 .andExpect(jsonPath("$.defaultProband").value(true));
 
-        mockMvc.perform(get("/biographies/default-proband"))
+        mockMvc.perform(get("/people/default-proband"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(livingChildId));
     }
@@ -361,7 +361,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
         String payload = "{\"biographyContent\":" + new tools.jackson.databind.ObjectMapper().writeValueAsString(wikiContent) + "}";
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/biographies/{id}/biography-content", deceasedFatherId)
+                        .put("/people/{id}/biography-content", deceasedFatherId)
                         .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "csrf-bio"))
                         .header("X-XSRF-TOKEN", "csrf-bio")
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
@@ -369,7 +369,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.biographyContent").value(wikiContent.trim()));
 
-        mockMvc.perform(get("/biographies/{id}", deceasedFatherId))
+        mockMvc.perform(get("/people/{id}", deceasedFatherId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.biographyContent").value(wikiContent.trim()));
     }
@@ -379,7 +379,7 @@ class PersonBiographyControllerTest extends AbstractIntegrationTest {
     @WithMockUser(username = "guest", roles = {"GUEST"})
     void shouldForbidGuestFromUpdatingBiographyContent() throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/biographies/{id}/biography-content", deceasedFatherId)
+                        .put("/people/{id}/biography-content", deceasedFatherId)
                         .cookie(new jakarta.servlet.http.Cookie("XSRF-TOKEN", "csrf-bio"))
                         .header("X-XSRF-TOKEN", "csrf-bio")
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)

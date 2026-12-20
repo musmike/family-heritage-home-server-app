@@ -457,7 +457,7 @@ export default function AncestorTree({
             <div className={styles.modalActions}>
               {!selectedModalNode.privateRecord && (
                 <Link
-                  to={`/biographies/${String(selectedModalNode.id)}`}
+                  to={`/people/${String(selectedModalNode.id)}`}
                   data-testid="modal-biography-link"
                   onClick={() => {
                     setSelectedModalNode(null);

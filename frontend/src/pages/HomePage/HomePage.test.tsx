@@ -135,7 +135,7 @@ describe('HomePage Component', () => {
     ).toBeInTheDocument();
 
     // Quick actions (including admin-only Dziennik)
-    expect(screen.getByText('Przeglądaj biografie osób')).toBeInTheDocument();
+    expect(screen.getByText('Przeglądaj osoby')).toBeInTheDocument();
     expect(screen.getByText('Odkrywaj drzewo genealogiczne')).toBeInTheDocument();
     expect(screen.getByText('Otwórz dziennik badacza')).toBeInTheDocument();
 

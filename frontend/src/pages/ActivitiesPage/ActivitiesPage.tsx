@@ -315,7 +315,7 @@ export default function ActivitiesPage() {
 
                 {act.targetType === 'PERSON' && act.targetId !== null && (
                   <Link
-                    to={`/biographies/${String(act.targetId)}`}
+                    to={`/people/${String(act.targetId)}`}
                     className={styles.btnSecondary}
                   >
                     📖 Biografia →

@@ -2021,7 +2021,7 @@ export default function GalleryPage() {
           content.mediaItems.length === 0 &&
           (!content.subEventBuckets || content.subEventBuckets.length === 0) && (
             <div className={styles.pageHeader}>
-              <p className={styles.pageSubtitle}>Brak zdjęć i filmów w tym widoku.</p>
+              <p className={styles.pageSubtitle}>Brak multimediów w tym widoku.</p>
             </div>
           )}
       </div>
@@ -2039,7 +2039,7 @@ export default function GalleryPage() {
     <div className={styles.pageWrapper}>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Galeria zdjęć i filmów</h1>
+          <h1 className={styles.pageTitle}>Galeria multimediów</h1>
           <p className={styles.pageSubtitle}>
             Przeglądaj fotografie oraz nagrania rodzinne według daty dodania, daty wykonania
             (dekad, lat, wydarzeń i kolekcji datowanych), osób, nagrobków oraz kolekcji

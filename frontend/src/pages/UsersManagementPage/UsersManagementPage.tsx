@@ -361,7 +361,7 @@ export default function UsersManagementPage() {
                     Przypisana osoba z drzewa:{' '}
                     {u.personId !== null ? (
                       <Link
-                        to={`/biographies/${String(u.personId)}`}
+                        to={`/people/${String(u.personId)}`}
                         style={{ fontWeight: 700, color: '#2563eb' }}
                       >
                         {u.personSurname} {u.personGivenName}

@@ -896,8 +896,8 @@ export default function BurialsPage() {
                           }}
                           className={styles.btnSecondary}
                         >
-                          ✓ Wybierz: {formatPersonDisplayName(p)} ({p.birthYear ?? '?'}–
-                          {p.deathYear ?? '?'})
+                          ✓ Wybierz: {formatPersonDisplayName(p)} ({p.birthYear ?? '?'}
+                          {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
                         </button>
                       ))}
                     </div>

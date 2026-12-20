@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import styles from './MainLayout.module.css';
 import Header from '../../components/Header/Header';
 import Sidebar from '../../components/Sidebar/Sidebar';
@@ -34,8 +34,8 @@ export default function MainLayout() {
           <Route path="/activities" element={<ActivitiesPage />} />
           <Route path="/anniversaries" element={<AnniversariesPage />} />
           <Route path="/users-management" element={<UsersManagementPage />} />
-          <Route path="/biographies" element={<BiographiesListPage />} />
-          <Route path="/biographies/:personId" element={<PersonBiographyPage />} />
+          <Route path="/people" element={<BiographiesListPage />} />
+          <Route path="/people/:personId" element={<PersonBiographyPage />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/events/:eventId" element={<EventDetailsPage />} />
           <Route path="/tree" element={<FamilyTreePage />} />

@@ -217,7 +217,7 @@ describe('Biographies Module (List and Biography Page)', () => {
     mockedApi.listPeople.mockResolvedValue(mockPageData);
 
     render(
-      <MemoryRouter initialEntries={['/biographies']}>
+      <MemoryRouter initialEntries={['/people']}>
         <AuthContext value={mockAuthAdmin}>
           <BiographiesListPage />
         </AuthContext>
@@ -247,10 +247,10 @@ describe('Biographies Module (List and Biography Page)', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/biographies/1']}>
+      <MemoryRouter initialEntries={['/people/1']}>
         <AuthContext value={mockAuthAdmin}>
           <Routes>
-            <Route path="/biographies/:personId" element={<PersonBiographyPage />} />
+            <Route path="/people/:personId" element={<PersonBiographyPage />} />
           </Routes>
         </AuthContext>
       </MemoryRouter>
@@ -267,7 +267,7 @@ describe('Biographies Module (List and Biography Page)', () => {
     );
     expect(screen.getByRole('link', { name: 'Anną Nowak' })).toHaveAttribute(
       'href',
-      '/biographies/3'
+      '/people/3'
     );
     expect(screen.getByText('Moje wspomnienia')).toBeInTheDocument();
 

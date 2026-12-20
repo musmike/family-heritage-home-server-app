@@ -92,7 +92,7 @@ export default function BiographiesListPage() {
     <div className={styles.pageWrapper}>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Biografie</h1>
+          <h1 className={styles.pageTitle}>Osoby</h1>
           <p className={styles.pageSubtitle}>
             Przeglądaj osoby w drzewie genealogicznym, filtruj dane i otwieraj karty biograficzne lub drzewo przodków.
           </p>
@@ -257,7 +257,7 @@ export default function BiographiesListPage() {
 
                 <div className={styles.rowActions}>
                   <Link
-                    to={`/biographies/${String(person.id)}`}
+                    to={`/people/${String(person.id)}`}
                     className={styles.btnSecondary}
                   >
                     📖 Biografia

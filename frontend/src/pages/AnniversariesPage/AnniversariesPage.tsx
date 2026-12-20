@@ -35,6 +35,10 @@ const getAccentClass = (type: AnniversaryItemDto['type']): string => {
 };
 
 const formatDaysUntil = (days: number): string => {
+  if (days < 0) {
+    const elapsedDays = Math.abs(days);
+    return elapsedDays === 1 ? 'Wczoraj' : `${String(elapsedDays)} dni temu`;
+  }
   if (days === 0) return 'Dzisiaj!';
   if (days === 1) return 'Jutro';
   return `za ${String(days)} dni`;
@@ -249,6 +253,7 @@ export default function AnniversariesPage() {
             }}
             className={styles.selectInput}
           >
+            <option value="PAST">Minione (od najnowszych)</option>
             <option value="UPCOMING">Od najbliższych w kalendarzu</option>
             <option value="CALENDAR_ASC">Chronologicznie (styczeń – grudzień)</option>
             <option value="CALENDAR_DESC">Chronologicznie (grudzień – styczeń)</option>
@@ -336,7 +341,7 @@ export default function AnniversariesPage() {
                   <div className={styles.rowActions}>
                     {ann.participants.length === 1 && (
                       <Link
-                        to={`/biographies/${String(ann.participants[0].personId)}`}
+                        to={`/people/${String(ann.participants[0].personId)}`}
                         className={styles.btnSecondary}
                       >
                         📖 Biografia

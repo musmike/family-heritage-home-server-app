@@ -99,6 +99,7 @@ public class DashboardAndAnniversaryService {
                 .collect(Collectors.toSet());
 
         String normSearch = search != null ? search.trim().toLowerCase() : "";
+        boolean showPastOccurrences = "PAST".equalsIgnoreCase(sortBy);
 
         List<AnniversaryItemDto> allItems = new ArrayList<>();
 
@@ -117,7 +118,8 @@ public class DashboardAndAnniversaryService {
                         "Rocznica urodzin",
                         person,
                         person.getBirthEvent(),
-                        today
+                        today,
+                        showPastOccurrences
                 ));
             }
 
@@ -129,7 +131,8 @@ public class DashboardAndAnniversaryService {
                         "Rocznica śmierci",
                         person,
                         person.getDeathEvent(),
-                        today
+                        today,
+                        showPastOccurrences
                 ));
             }
         }
@@ -156,12 +159,14 @@ public class DashboardAndAnniversaryService {
                 }
                 Event wedding = fam.getPrimaryWedding();
                 if (wedding != null && isExactDayAndMonth(wedding.getStartDate())) {
-                    allItems.add(buildWeddingAnniversary(fam, wedding, husband, wife, today));
+                    allItems.add(buildWeddingAnniversary(fam, wedding, husband, wife, today, showPastOccurrences));
                 }
             }
         }
 
         List<AnniversaryItemDto> filtered = allItems.stream()
+                .filter(item -> !"DEATH".equals(item.getType())
+                        || (item.getYearsCount() != null && item.getYearsCount() <= 95))
                 .filter(item -> month == null || Objects.equals(item.getMonth(), month))
                 .filter(item -> matchesSearch(item, normSearch))
                 .sorted(buildComparator(sortBy))
@@ -271,17 +276,20 @@ public class DashboardAndAnniversaryService {
             String typeLabel,
             Person person,
             Event event,
-            LocalDate today
+            LocalDate today,
+            boolean showPastOccurrence
     ) {
         DateDescriptor dd = event.getStartDate();
         int m = dd.getStartMonth();
         int d = dd.getStartDay();
         Integer origYear = dd.getStartYear();
 
-        LocalDate nextDate = calculateNextOccurrence(today, m, d);
-        int daysUntil = (int) ChronoUnit.DAYS.between(today, nextDate);
-        Integer yearsCount = (origYear != null && nextDate.getYear() >= origYear)
-                ? (nextDate.getYear() - origYear)
+        LocalDate occurrenceDate = showPastOccurrence
+                ? calculatePreviousOccurrence(today, m, d)
+                : calculateNextOccurrence(today, m, d);
+        int daysUntil = (int) ChronoUnit.DAYS.between(today, occurrenceDate);
+        Integer yearsCount = (origYear != null && occurrenceDate.getYear() >= origYear)
+                ? (occurrenceDate.getYear() - origYear)
                 : null;
 
         return AnniversaryItemDto.builder()
@@ -293,7 +301,7 @@ public class DashboardAndAnniversaryService {
                 .originalYear(origYear)
                 .dateText(formatExactDate(origYear, m, d))
                 .annualDateText(formatAnnualDate(m, d))
-                .nextOccurrenceDate(nextDate)
+                .nextOccurrenceDate(occurrenceDate)
                 .daysUntil(daysUntil)
                 .yearsCount(yearsCount)
                 .locationName(event.getMainLocation() != null ? event.getMainLocation().getName() : null)
@@ -309,17 +317,20 @@ public class DashboardAndAnniversaryService {
             Event wedding,
             Person husband,
             Person wife,
-            LocalDate today
+            LocalDate today,
+            boolean showPastOccurrence
     ) {
         DateDescriptor dd = wedding.getStartDate();
         int m = dd.getStartMonth();
         int d = dd.getStartDay();
         Integer origYear = dd.getStartYear();
 
-        LocalDate nextDate = calculateNextOccurrence(today, m, d);
-        int daysUntil = (int) ChronoUnit.DAYS.between(today, nextDate);
-        Integer yearsCount = (origYear != null && nextDate.getYear() >= origYear)
-                ? (nextDate.getYear() - origYear)
+        LocalDate occurrenceDate = showPastOccurrence
+                ? calculatePreviousOccurrence(today, m, d)
+                : calculateNextOccurrence(today, m, d);
+        int daysUntil = (int) ChronoUnit.DAYS.between(today, occurrenceDate);
+        Integer yearsCount = (origYear != null && occurrenceDate.getYear() >= origYear)
+                ? (occurrenceDate.getYear() - origYear)
                 : null;
 
         return AnniversaryItemDto.builder()
@@ -331,7 +342,7 @@ public class DashboardAndAnniversaryService {
                 .originalYear(origYear)
                 .dateText(formatExactDate(origYear, m, d))
                 .annualDateText(formatAnnualDate(m, d))
-                .nextOccurrenceDate(nextDate)
+                .nextOccurrenceDate(occurrenceDate)
                 .daysUntil(daysUntil)
                 .yearsCount(yearsCount)
                 .locationName(wedding.getMainLocation() != null ? wedding.getMainLocation().getName() : null)
@@ -359,6 +370,14 @@ public class DashboardAndAnniversaryService {
             return thisYearDate;
         }
         return safeLocalDate(today.getYear() + 1, month, day);
+    }
+
+    private LocalDate calculatePreviousOccurrence(LocalDate today, int month, int day) {
+        LocalDate thisYearDate = safeLocalDate(today.getYear(), month, day);
+        if (!thisYearDate.isAfter(today)) {
+            return thisYearDate;
+        }
+        return safeLocalDate(today.getYear() - 1, month, day);
     }
 
     private LocalDate safeLocalDate(int year, int month, int day) {
@@ -400,6 +419,12 @@ public class DashboardAndAnniversaryService {
         Comparator<Integer> nullSafeIntDesc = Comparator.nullsLast(Comparator.reverseOrder());
 
         return switch (mode) {
+            case "PAST" -> Comparator
+                    .comparingInt(AnniversaryItemDto::getDaysUntil)
+                    .reversed()
+                    .thenComparing(AnniversaryItemDto::getMonth, nullSafeIntDesc)
+                    .thenComparing(AnniversaryItemDto::getDay, nullSafeIntDesc)
+                    .thenComparing(AnniversaryItemDto::getId);
             case "CALENDAR_ASC" -> Comparator
                     .comparing(AnniversaryItemDto::getMonth, nullSafeIntAsc)
                     .thenComparing(AnniversaryItemDto::getDay, nullSafeIntAsc)

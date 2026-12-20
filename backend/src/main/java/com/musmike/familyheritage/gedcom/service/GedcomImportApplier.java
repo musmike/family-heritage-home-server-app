@@ -201,7 +201,7 @@ public class GedcomImportApplier {
         boolean givenNameEdited = !Objects.equals(nullToEmpty(person.getCachedGivenName()), nullToEmpty(raw.getRawGivenName()));
         boolean surnameEdited = !Objects.equals(nullToEmpty(person.getCachedSurname()), nullToEmpty(raw.getRawSurname()));
         boolean sexEdited = person.getSex() != null && person.getSex() != mapGedcomSexToEnum(raw.getRawSex());
-        LifeState expectedLifeState = Boolean.TRUE.equals(raw.getRawDeathIndicated()) ? LifeState.DECEASED : LifeState.UNKNOWN;
+        LifeState expectedLifeState = Boolean.TRUE.equals(raw.getRawDeathIndicated()) ? LifeState.DECEASED : LifeState.LIVING;
         boolean lifeStateEdited = person.getLifeState() != null && person.getLifeState() != expectedLifeState;
 
         if (givenNameEdited || surnameEdited || sexEdited || lifeStateEdited) {
@@ -318,7 +318,7 @@ public class GedcomImportApplier {
                 && person.getSex() != oldMappedSex;
 
         LifeState oldMappedLifeState = oldSnapshot != null
-                ? (Boolean.TRUE.equals(oldSnapshot.getRawDeathIndicated()) ? LifeState.DECEASED : LifeState.UNKNOWN)
+                ? (Boolean.TRUE.equals(oldSnapshot.getRawDeathIndicated()) ? LifeState.DECEASED : LifeState.LIVING)
                 : null;
         boolean lifeStateEdited = oldSnapshot != null
                 && person.getLifeState() != null
@@ -334,7 +334,7 @@ public class GedcomImportApplier {
             person.setSex(mapGedcomSexToEnum(gedIndi.getSex()));
         }
         if (!lifeStateEdited) {
-            person.setLifeState(gedIndi.isDeathIndicated() ? LifeState.DECEASED : LifeState.UNKNOWN);
+            person.setLifeState(gedIndi.isDeathIndicated() ? LifeState.DECEASED : LifeState.LIVING);
         }
 
         PersonGedcomData rawData = person.getGedcomData();

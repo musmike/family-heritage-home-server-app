@@ -32,14 +32,14 @@ export const biographyApi = {
       cleanParams.size = params.size;
     }
 
-    const response = await api.get<BiographyPageDto>('/biographies', {
+    const response = await api.get<BiographyPageDto>('/people', {
       params: cleanParams,
     });
     return response.data;
   },
 
   getBiography: async (personId: number): Promise<PersonBiographyDto> => {
-    const response = await api.get<PersonBiographyDto>(`/biographies/${String(personId)}`);
+    const response = await api.get<PersonBiographyDto>(`/people/${String(personId)}`);
     return response.data;
   },
 
@@ -48,7 +48,7 @@ export const biographyApi = {
     biographyContent: string | null
   ): Promise<PersonBiographyDto> => {
     const response = await api.put<PersonBiographyDto>(
-      `/biographies/${String(personId)}/biography-content`,
+      `/people/${String(personId)}/biography-content`,
       { biographyContent }
     );
     return response.data;
@@ -56,7 +56,7 @@ export const biographyApi = {
 
   removeAvatar: async (personId: number): Promise<PersonBiographyDto> => {
     const response = await api.delete<PersonBiographyDto>(
-      `/biographies/${String(personId)}/avatar`
+      `/people/${String(personId)}/avatar`
     );
     return response.data;
   },
@@ -66,14 +66,14 @@ export const biographyApi = {
     generations = 3
   ): Promise<AncestorTreeNodeDto> => {
     const response = await api.get<AncestorTreeNodeDto>(
-      `/biographies/${String(personId)}/ancestor-tree`,
+      `/people/${String(personId)}/ancestor-tree`,
       { params: { generations } }
     );
     return response.data;
   },
 
   getDefaultProband: async (): Promise<PersonListItemDto | null> => {
-    const response = await api.get<PersonListItemDto | ''>('/biographies/default-proband');
+    const response = await api.get<PersonListItemDto | ''>('/people/default-proband');
     if (response.status === 204 || !response.data) {
       return null;
     }
@@ -82,7 +82,7 @@ export const biographyApi = {
 
   setDefaultProband: async (personId: number): Promise<PersonListItemDto> => {
     const response = await api.put<PersonListItemDto>(
-      `/biographies/${String(personId)}/default-proband`
+      `/people/${String(personId)}/default-proband`
     );
     return response.data;
   },

@@ -115,10 +115,13 @@ const renderInfoboxRow = (label: string, value: ReactNode) => {
 
 const renderInlineRelative = (rel: RelatedPersonDto, note?: string) => {
   const fullName = `${rel.givenName ?? ''} ${rel.surname ?? ''}`.trim();
-  const years =
-    !rel.privateRecord && (rel.birthYear !== null || rel.deathYear !== null)
-      ? `${rel.birthYear !== null ? String(rel.birthYear) : '?'}–${rel.deathYear !== null ? String(rel.deathYear) : ''}`
-      : null;
+  const years = !rel.privateRecord
+    ? rel.birthYear !== null || rel.deathYear !== null
+      ? rel.lifeState !== 'DECEASED'
+        ? String(rel.birthYear)
+        : `${rel.birthYear !== null ? String(rel.birthYear) : '?'}–${rel.deathYear !== null ? String(rel.deathYear) : '?'}`
+      : null
+    : null;
   const subText = [years, note].filter(Boolean).join(' • ');
 
   const inner = (
@@ -153,7 +156,7 @@ const renderInlineRelative = (rel: RelatedPersonDto, note?: string) => {
   return (
     <Link
       key={`${String(rel.id)}-${note ?? ''}`}
-      to={`/biographies/${String(rel.id)}`}
+      to={`/people/${String(rel.id)}`}
       className={`${styles.infoboxRelativeItem} ${styles.infoboxRelativeLink}`}
     >
       {inner}
@@ -295,8 +298,8 @@ export default function PersonBiographyPage() {
           {errorMessage ?? 'Nie znaleziono osoby.'}
         </div>
         <div>
-          <Link to="/biographies" className={styles.btnSecondary}>
-            ← Wróć do listy biografii
+          <Link to="/people" className={styles.btnSecondary}>
+            ← Wróć do listy osób
           </Link>
         </div>
       </div>
@@ -362,8 +365,8 @@ export default function PersonBiographyPage() {
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.topNavBar}>
-        <Link to="/biographies" className={styles.btnSecondary}>
-          ← Wróć do listy biografii
+          <Link to="/people" className={styles.btnSecondary}>
+          ← Wróć do listy osób
         </Link>
 
         {bio.rawGedcomData && (

@@ -76,7 +76,7 @@ const renderInlineFormatted = (text: string, keyPrefix: string): ReactNode[] => 
         const label = linkMatch[1];
         const targetId = linkMatch[2];
         return (
-          <Link key={key} to={`/biographies/${targetId}`} className={styles.wikiPersonLink}>
+          <Link key={key} to={`/people/${targetId}`} className={styles.wikiPersonLink}>
             {label}
           </Link>
         );
@@ -657,8 +657,8 @@ export default function WikiEventDescriptionSection({
                   }}
                   className={styles.toolBtn}
                 >
-                  + Wstaw link: {p.givenName} {p.surname} ({p.birthYear ?? '?'}–
-                  {p.deathYear ?? '?'})
+                  + Wstaw link: {p.givenName} {p.surname} ({p.birthYear ?? '?'}
+                  {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
                 </button>
               ))}
             </div>

@@ -1466,7 +1466,7 @@ export default function EventDetailsPage() {
                 {p.personId !== null && (
                   <div className={styles.participantActions}>
                     <Link
-                      to={`/biographies/${String(p.personId)}`}
+                      to={`/people/${String(p.personId)}`}
                       className={styles.actionLink}
                     >
                       📖 Biografia

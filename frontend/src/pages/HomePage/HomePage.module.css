@@ -210,6 +210,14 @@
   align-items: stretch;
 }
 
+.bottomPanelsGrid > .panelCard:first-child {
+  order: 2;
+}
+
+.bottomPanelsGrid > .panelCard:last-child {
+  order: 1;
+}
+
 @media (max-width: 1023px) {
   .bottomPanelsGrid {
     grid-template-columns: 1fr;

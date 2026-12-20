@@ -751,7 +751,7 @@ export default function GraveDetailsPage() {
 
                 <div className={styles.cardActions}>
                   <Link
-                    to={`/biographies/${String(b.personId)}`}
+                    to={`/people/${String(b.personId)}`}
                     className={styles.actionLink}
                   >
                     📖 Biografia
@@ -838,8 +838,8 @@ export default function GraveDetailsPage() {
                     }}
                     className={styles.btnSecondary}
                   >
-                    + Dodaj do tego grobu: {p.givenName} {p.surname} ({p.birthYear ?? '?'}–
-                    {p.deathYear ?? '?'})
+                    + Dodaj do tego grobu: {p.givenName} {p.surname} ({p.birthYear ?? '?'}
+                    {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
                   </button>
                 ))}
               </div>

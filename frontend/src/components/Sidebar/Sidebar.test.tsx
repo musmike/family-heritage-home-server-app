@@ -30,7 +30,7 @@ describe('Sidebar Component', () => {
 
     // Enabled links
     expect(screen.getByRole('link', { name: /Panel główny/i })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getByRole('link', { name: /Biografie/i })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('link', { name: /Osoby/i })).not.toHaveAttribute('aria-disabled');
     expect(screen.getByRole('link', { name: /Wydarzenia/i })).not.toHaveAttribute('aria-disabled');
     expect(screen.getByRole('link', { name: /Drzewo genealogiczne/i })).not.toHaveAttribute('aria-disabled');
     expect(screen.getByRole('link', { name: /Groby/i })).not.toHaveAttribute('aria-disabled');

@@ -102,14 +102,21 @@ export default function HomePage() {
           dashboardApi
             .getAnniversaries({
               page: 0,
-              size: 5,
+              size: 1000,
               sortBy: 'UPCOMING',
             })
             .catch(() => null),
         ]);
         setStats(statsRes);
         setRecentActivities(activitiesRes?.content ?? []);
-        setUpcomingAnniversaries(anniversariesRes?.content ?? []);
+        setUpcomingAnniversaries(
+          (anniversariesRes?.content ?? [])
+            .filter(anniversary =>
+              anniversary.type !== 'DEATH' ||
+              (anniversary.yearsCount !== null && anniversary.yearsCount <= 95)
+            )
+            .slice(0, 5)
+        );
       } finally {
         setIsLoading(false);
       }
@@ -128,9 +135,9 @@ export default function HomePage() {
 
   const quickActions: QuickActionItem[] = [
     {
-      title: 'Przeglądaj biografie osób',
+      title: 'Przeglądaj osoby',
       description: 'Poznaj życiorysy, relacje rodzinne i karty poszczególnych przodków.',
-      path: '/biographies',
+      path: '/people',
       icon: (
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={styles.actionSvg}>
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -432,7 +439,7 @@ export default function HomePage() {
 
                   {act.targetType === 'PERSON' && act.targetId !== null && (
                     <Link
-                      to={`/biographies/${String(act.targetId)}`}
+                      to={`/people/${String(act.targetId)}`}
                       className={styles.targetLink}
                     >
                       📖 Biografia →
@@ -508,7 +515,7 @@ export default function HomePage() {
 
                     {ann.targetType === 'PERSON' ? (
                       <Link
-                        to={`/biographies/${String(ann.targetId)}`}
+                        to={`/people/${String(ann.targetId)}`}
                         className={styles.targetLink}
                       >
                         📖 Biografia →

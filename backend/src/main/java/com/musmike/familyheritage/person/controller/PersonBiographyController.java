@@ -19,7 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/biographies")
+@RequestMapping("/people")
 @RequiredArgsConstructor
 public class PersonBiographyController {
 

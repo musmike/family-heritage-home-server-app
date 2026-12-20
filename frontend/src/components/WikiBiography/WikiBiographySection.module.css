@@ -433,7 +433,7 @@
     float: none;
     margin: 0.85rem auto;
     max-width: 100%;
-    width: 100%;
+    width: fit-content;
   }
 }
 

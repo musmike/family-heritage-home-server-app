@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import axios from 'axios';
 import { mediaApi } from '../../api/mediaApi';
 import { biographyApi } from '../../api/biographyApi';
@@ -147,6 +147,8 @@ export default function MediaItemLightboxModal({
   onMediaUpdated,
 }: MediaItemLightboxModalProps) {
   const versionFileInputId = useId();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const zoomTargetRef = useRef<HTMLDivElement | null>(null);
 
   const rawActiveItem =
     activeIndex !== null && activeIndex >= 0 && activeIndex < items.length
@@ -163,8 +165,67 @@ export default function MediaItemLightboxModal({
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
-  const [pinchStartDist, setPinchStartDist] = useState<number | null>(null);
+  const [isPinching, setIsPinching] = useState<boolean>(false);
   const [swipeTouchStart, setSwipeTouchStart] = useState<{ x: number; y: number } | null>(null);
+
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 6;
+  const DOUBLE_TAP_ZOOM = 2.5;
+  const viewRef = useRef({ zoom: 1, pan: { x: 0, y: 0 } });
+  const pinchRef = useRef<{
+    dist: number;
+    zoom: number;
+    pan: { x: number; y: number };
+    midX: number;
+    midY: number;
+  } | null>(null);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastTouchAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    viewRef.current = { zoom, pan };
+  }, [zoom, pan]);
+
+  const clampPan = (nextPan: { x: number; y: number }, scale: number) => {
+    const stage = stageRef.current;
+    const content = zoomTargetRef.current;
+    if (!stage || !content) return nextPan;
+    const maxX = Math.max(0, (content.offsetWidth * scale - stage.clientWidth) / 2);
+    const maxY = Math.max(0, (content.offsetHeight * scale - stage.clientHeight) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, nextPan.x)),
+      y: Math.min(maxY, Math.max(-maxY, nextPan.y)),
+    };
+  };
+
+  const setView = (nextZoom: number, nextPan: { x: number; y: number }) => {
+    viewRef.current = { zoom: nextZoom, pan: nextPan };
+    setZoom(nextZoom);
+    setPan(nextPan);
+  };
+
+  const zoomAt = (targetZoom: number, clientX?: number, clientY?: number) => {
+    const { zoom: currentZoom, pan: currentPan } = viewRef.current;
+    const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, targetZoom));
+    if (next <= MIN_ZOOM) {
+      setView(MIN_ZOOM, { x: 0, y: 0 });
+      return;
+    }
+    let anchorX = 0;
+    let anchorY = 0;
+    const stage = stageRef.current;
+    if (stage && clientX !== undefined && clientY !== undefined) {
+      const rect = stage.getBoundingClientRect();
+      anchorX = clientX - (rect.left + rect.width / 2);
+      anchorY = clientY - (rect.top + rect.height / 2);
+    }
+    const ratio = next / currentZoom;
+    setView(next, clampPan({
+      x: anchorX - ratio * (anchorX - currentPan.x),
+      y: anchorY - ratio * (anchorY - currentPan.y),
+    }, next));
+  };
 
   // Carousel animation state (-1 prev, 0 idle, 1 next)
   const [swipeOffsetX, setSwipeOffsetX] = useState<number>(0);
@@ -319,8 +380,7 @@ export default function MediaItemLightboxModal({
     if (!rawActiveItem) return;
     setLiveUpdatedItem(null);
     setSelectedVersionId(null);
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setView(1, { x: 0, y: 0 });
     setIsEditingItem(false);
     setShowCropper(false);
     setShowVersionUpload(false);
@@ -346,6 +406,22 @@ export default function MediaItemLightboxModal({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [activeIndex, items.length, onClose, onNavigateIndex, carouselAnimTarget]);
+
+  const isImageActive = activeItem?.mediaType === 'IMAGE';
+  const isViewerOpen = activeItem !== null && activeIndex !== null;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !isViewerOpen || !isImageActive) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+      const speed = e.ctrlKey ? 0.01 : 0.0015;
+      zoomAt(viewRef.current.zoom * Math.exp(-e.deltaY * unit * speed), e.clientX, e.clientY);
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, [isViewerOpen, isImageActive]);
 
   if (!activeItem || activeIndex === null) return null;
 
@@ -734,8 +810,7 @@ export default function MediaItemLightboxModal({
                     type="button"
                     onClick={() => {
                       setSelectedVersionId(ver.id);
-                      setZoom(1);
-                      setPan({ x: 0, y: 0 });
+                      setView(1, { x: 0, y: 0 });
                     }}
                     style={{
                       padding: '0.22rem 0.6rem',
@@ -765,7 +840,7 @@ export default function MediaItemLightboxModal({
               <button
                 type="button"
                 onClick={() => {
-                  setZoom(prev => Math.max(1, prev - 0.5));
+                  zoomAt(viewRef.current.zoom / 1.5);
                 }}
                 className={styles.btnSecondary}
               >
@@ -774,8 +849,7 @@ export default function MediaItemLightboxModal({
               <button
                 type="button"
                 onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
+                  zoomAt(1);
                 }}
                 className={styles.btnSecondary}
               >
@@ -784,7 +858,7 @@ export default function MediaItemLightboxModal({
               <button
                 type="button"
                 onClick={() => {
-                  setZoom(prev => Math.min(5, prev + 0.5));
+                  zoomAt(viewRef.current.zoom * 1.5);
                 }}
                 className={styles.btnSecondary}
               >
@@ -809,68 +883,96 @@ export default function MediaItemLightboxModal({
       </div>
 
       <div
+        ref={stageRef}
         className={styles.viewerStage}
+        style={{ touchAction: 'none', userSelect: 'none' }}
         onClick={e => {
           e.stopPropagation();
         }}
-        onWheel={e => {
-          if (activeItem.mediaType !== 'IMAGE') return;
-          e.preventDefault();
-          const delta = e.deltaY < 0 ? 0.25 : -0.25;
-          setZoom(prev => {
-            const next = Math.min(5, Math.max(1, prev + delta));
-            if (next === 1) setPan({ x: 0, y: 0 });
-            return next;
-          });
+        onDoubleClick={e => {
+          if (!isImageActive || Date.now() - lastTouchAtRef.current < 700) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          zoomAt(viewRef.current.zoom > 1 ? 1 : DOUBLE_TAP_ZOOM, e.clientX, e.clientY);
         }}
         onMouseDown={e => {
-          if (zoom > 1) {
-            setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
-          }
+          if (e.button !== 0 || viewRef.current.zoom <= 1) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          e.preventDefault();
+          setDragStart({
+            x: e.clientX - viewRef.current.pan.x,
+            y: e.clientY - viewRef.current.pan.y,
+          });
         }}
         onMouseMove={e => {
-          if (dragStart && zoom > 1) {
-            setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
-          }
+          if (!dragStart || viewRef.current.zoom <= 1) return;
+          setPan(clampPan({
+            x: e.clientX - dragStart.x,
+            y: e.clientY - dragStart.y,
+          }, viewRef.current.zoom));
         }}
         onMouseUp={() => {
           setDragStart(null);
         }}
+        onMouseLeave={() => setDragStart(null)}
         onTouchStart={e => {
-          if (e.touches.length === 2) {
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            setPinchStartDist(Math.hypot(dx, dy));
+          if (e.touches.length === 2 && isImageActive) {
+            const t1 = e.touches[0];
+            const t2 = e.touches[1];
+            pinchRef.current = {
+              dist: Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY) || 1,
+              zoom: viewRef.current.zoom,
+              pan: viewRef.current.pan,
+              midX: (t1.clientX + t2.clientX) / 2,
+              midY: (t1.clientY + t2.clientY) / 2,
+            };
+            tapStartRef.current = null;
+            setIsPinching(true);
+            setDragStart(null);
             setSwipeTouchStart(null);
+            setSwipeOffsetX(0);
           } else if (e.touches.length === 1) {
+            const t = e.touches[0];
+            tapStartRef.current = { x: t.clientX, y: t.clientY };
             if (zoom > 1) {
               setDragStart({
-                x: e.touches[0].clientX - pan.x,
-                y: e.touches[0].clientY - pan.y,
+                x: t.clientX - viewRef.current.pan.x,
+                y: t.clientY - viewRef.current.pan.y,
               });
               setSwipeTouchStart(null);
             } else {
-              setSwipeTouchStart({
-                x: e.touches[0].clientX,
-                y: e.touches[0].clientY,
-              });
+              setSwipeTouchStart({ x: t.clientX, y: t.clientY });
             }
           }
         }}
         onTouchMove={e => {
-          if (e.touches.length === 2 && pinchStartDist !== null) {
-            const dx = e.touches[0].clientX - e.touches[1].clientX;
-            const dy = e.touches[0].clientY - e.touches[1].clientY;
-            const dist = Math.hypot(dx, dy);
-            const scaleFactor = dist / pinchStartDist;
-            setZoom(prev => Math.min(5, Math.max(1, prev * scaleFactor)));
-            setPinchStartDist(dist);
-          } else if (e.touches.length === 1 && dragStart && zoom > 1) {
-            setPan({
+          const gesture = pinchRef.current;
+          if (e.touches.length === 2 && gesture) {
+            const stage = stageRef.current;
+            if (!stage) return;
+            const t1 = e.touches[0];
+            const t2 = e.touches[1];
+            const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+            const midX = (t1.clientX + t2.clientX) / 2;
+            const midY = (t1.clientY + t2.clientY) / 2;
+            const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, gesture.zoom * dist / gesture.dist));
+            if (next <= MIN_ZOOM) {
+              setView(MIN_ZOOM, { x: 0, y: 0 });
+              return;
+            }
+            const rect = stage.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const ratio = next / gesture.zoom;
+            setView(next, clampPan({
+              x: midX - cx - ratio * (gesture.midX - cx - gesture.pan.x),
+              y: midY - cy - ratio * (gesture.midY - cy - gesture.pan.y),
+            }, next));
+          } else if (e.touches.length === 1 && dragStart && viewRef.current.zoom > 1) {
+            setPan(clampPan({
               x: e.touches[0].clientX - dragStart.x,
               y: e.touches[0].clientY - dragStart.y,
-            });
-          } else if (e.touches.length === 1 && swipeTouchStart && zoom === 1) {
+            }, viewRef.current.zoom));
+          } else if (e.touches.length === 1 && swipeTouchStart && viewRef.current.zoom === 1) {
             const dx = e.touches[0].clientX - swipeTouchStart.x;
             const dy = e.touches[0].clientY - swipeTouchStart.y;
             if (Math.abs(dx) > Math.abs(dy)) {
@@ -879,26 +981,48 @@ export default function MediaItemLightboxModal({
           }
         }}
         onTouchEnd={e => {
-          if (
-            swipeTouchStart &&
-            zoom === 1 &&
-            items.length > 1 &&
-            e.changedTouches.length === 1
-          ) {
-            const dx = e.changedTouches[0].clientX - swipeTouchStart.x;
-            const dy = e.changedTouches[0].clientY - swipeTouchStart.y;
-            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
-              if (dx < 0) {
-                triggerSlideNavigation(1);
-              } else {
-                triggerSlideNavigation(-1);
+          lastTouchAtRef.current = Date.now();
+          const wasPinching = pinchRef.current !== null;
+          if (e.touches.length === 0) {
+            const t = e.changedTouches[0];
+            const tapStart = tapStartRef.current;
+            const isTap = !wasPinching && tapStart !== null &&
+              Math.hypot(t.clientX - tapStart.x, t.clientY - tapStart.y) < 10;
+            if (swipeTouchStart && viewRef.current.zoom === 1 && items.length > 1 && !wasPinching) {
+              const dx = t.clientX - swipeTouchStart.x;
+              const dy = t.clientY - swipeTouchStart.y;
+              if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+                triggerSlideNavigation(dx < 0 ? 1 : -1);
               }
             }
+            if (isTap && isImageActive && !(e.target as HTMLElement).closest('button')) {
+              const now = Date.now();
+              const last = lastTapRef.current;
+              if (last && now - last.time < 300 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 30) {
+                lastTapRef.current = null;
+                zoomAt(viewRef.current.zoom > 1 ? 1 : DOUBLE_TAP_ZOOM, t.clientX, t.clientY);
+              } else {
+                lastTapRef.current = { x: t.clientX, y: t.clientY, time: now };
+              }
+            }
+            pinchRef.current = null;
+            tapStartRef.current = null;
+            setIsPinching(false);
+            setSwipeOffsetX(0);
+            setSwipeTouchStart(null);
+            setDragStart(null);
+          } else if (e.touches.length === 1 && wasPinching) {
+            const t = e.touches[0];
+            pinchRef.current = null;
+            tapStartRef.current = null;
+            setIsPinching(false);
+            if (viewRef.current.zoom > 1) {
+              setDragStart({
+                x: t.clientX - viewRef.current.pan.x,
+                y: t.clientY - viewRef.current.pan.y,
+              });
+            }
           }
-          setSwipeOffsetX(0);
-          setSwipeTouchStart(null);
-          setPinchStartDist(null);
-          setDragStart(null);
         }}
       >
         {items.length > 1 && (
@@ -914,84 +1038,48 @@ export default function MediaItemLightboxModal({
           </button>
         )}
 
-        {items.length > 1 && zoom === 1 ? (
-          <div
-            style={{
-              position: 'relative',
-              width: '100%',
-              height: '100%',
-              transform:
-                carouselAnimTarget === 1
-                  ? 'translate3d(-100%, 0, 0)'
-                  : carouselAnimTarget === -1
-                    ? 'translate3d(100%, 0, 0)'
-                    : `translate3d(${String(swipeOffsetX)}px, 0, 0)`,
-              transition:
-                carouselAnimTarget !== 0
-                  ? 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)'
-                  : 'none',
-            }}
-          >
-            {prevItem && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  transform: 'translateX(-100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  pointerEvents: 'none',
-                }}
-              >
-                {renderSlideMediaContent(prevItem, false)}
-              </div>
-            )}
-
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            transform:
+              carouselAnimTarget === 1
+                ? 'translate3d(-100%, 0, 0)'
+                : carouselAnimTarget === -1
+                  ? 'translate3d(100%, 0, 0)'
+                  : `translate3d(${String(swipeOffsetX)}px, 0, 0)`,
+            transition:
+              carouselAnimTarget !== 0
+                ? 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)'
+                : 'none',
+          }}
+        >
+          {prevItem && zoom === 1 && (
+            <div style={{ position: 'absolute', inset: 0, transform: 'translateX(-100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+              {renderSlideMediaContent(prevItem, false)}
+            </div>
+          )}
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
             <div
+              ref={zoomTargetRef}
               style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                transform: `translate3d(${String(pan.x)}px, ${String(pan.y)}px, 0) scale(${String(zoom)})`,
+                transformOrigin: 'center center',
+                transition: dragStart !== null || isPinching ? 'none' : 'transform 0.12s ease-out',
+                willChange: 'transform',
+                cursor: zoom > 1 ? (dragStart !== null ? 'grabbing' : 'grab') : 'default',
               }}
             >
               {renderSlideMediaContent(activeItem, true)}
             </div>
-
-            {nextItem && (
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  transform: 'translateX(100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  pointerEvents: 'none',
-                }}
-              >
-                {renderSlideMediaContent(nextItem, false)}
-              </div>
-            )}
           </div>
-        ) : (
-          <div
-            style={{
-              transform: `translate(${String(pan.x)}px, ${String(pan.y)}px) scale(${String(zoom)})`,
-              transition: dragStart ? 'none' : 'transform 0.1s ease-out',
-              cursor: zoom > 1 ? 'grab' : 'default',
-              maxWidth: '94vw',
-              maxHeight: showDetailsDrawer ? '44vh' : '82vh',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {renderSlideMediaContent(activeItem, true)}
-          </div>
-        )}
+          {nextItem && zoom === 1 && (
+            <div style={{ position: 'absolute', inset: 0, transform: 'translateX(100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+              {renderSlideMediaContent(nextItem, false)}
+            </div>
+          )}
+        </div>
 
         {items.length > 1 && (
           <button

@@ -133,9 +133,10 @@ export default function BiographiesListPage() {
             }}
             className={styles.selectInput}
           >
-            <option value="ALL">Wszystkie</option>
+            <option value="ALL">Wszyscy</option>
             <option value="MALE">Mężczyźni</option>
             <option value="FEMALE">Kobiety</option>
+            <option value="UNKNOWN">Nieznana</option>
           </select>
         </div>
 
@@ -152,7 +153,7 @@ export default function BiographiesListPage() {
             }}
             className={styles.selectInput}
           >
-            <option value="ALL">Wszystkie</option>
+            <option value="ALL">Wszyscy</option>
             <option value="DECEASED">Zmarli</option>
             <option value="LIVING">Żyjący</option>
             <option value="UNKNOWN">Nieznany los</option>
@@ -240,16 +241,20 @@ export default function BiographiesListPage() {
                   <div className={styles.eventLine}>
                     <span className={styles.eventLabel}>Urodzenie:</span>
                     <span className={styles.eventValue}>
-                      {person.birthDateText ?? '—'}{' '}
-                      {person.birthPlace ? `(${person.birthPlace})` : ''}
+                      {person.birthDateText ?? '—'}
+                      {person.birthPlace
+                        ? `${person.birthDateText ? ', ' : ' '}${person.birthPlace}`
+                        : ''}
                     </span>
                   </div>
                   {person.lifeState === 'DECEASED' && (
                     <div className={styles.eventLine}>
                       <span className={styles.eventLabel}>Śmierć:</span>
                       <span className={styles.eventValue}>
-                        {person.deathDateText ?? '—'}{' '}
-                        {person.deathPlace ? `(${person.deathPlace})` : ''}
+                        {person.deathDateText ?? '—'}
+                        {person.deathPlace
+                          ? `${person.deathDateText ? ', ' : ' '}${person.deathPlace}`
+                          : ''}
                       </span>
                     </div>
                   )}

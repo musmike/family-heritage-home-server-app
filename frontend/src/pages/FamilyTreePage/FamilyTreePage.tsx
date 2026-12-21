@@ -88,7 +88,7 @@ export default function FamilyTreePage() {
   }
 
   return (
-    <div className={styles.pageWrapper} style={{ maxWidth: '1440px' }}>
+    <div className={styles.pageWrapper} style={{ maxWidth: 'none', width: '100%' }}>
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>Drzewo genealogiczne (wywód przodków)</h1>

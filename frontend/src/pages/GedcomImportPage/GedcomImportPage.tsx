@@ -115,12 +115,16 @@ const renderCandidateDetails = (cand: PersonMatchCandidateDto) => {
         <strong>Płeć:</strong> {translateSex(cand.sex)}
       </div>
       <div>
-        <strong>Urodzenie:</strong> {birthInfo}{' '}
-        {cand.birthPlace ? `(${cand.birthPlace})` : ''}
+        <strong>Urodzenie:</strong> {birthInfo}
+        {cand.birthPlace
+          ? `${birthInfo !== '—' ? ', ' : ' '}${cand.birthPlace}`
+          : ''}
       </div>
       <div>
-        <strong>Śmierć:</strong> {deathInfo}{' '}
-        {cand.deathPlace ? `(${cand.deathPlace})` : ''}
+        <strong>Śmierć:</strong> {deathInfo}
+        {cand.deathPlace
+          ? `${deathInfo !== '—' ? ', ' : ' '}${cand.deathPlace}`
+          : ''}
       </div>
       {parents.length > 0 && (
         <div>
@@ -720,14 +724,19 @@ export default function GedcomImportPage() {
                           <div className={styles.detailRow}>
                             <span className={styles.detailLabel}>Urodzenie:</span>
                             <span className={styles.detailValue}>
-                              {indi.birthDate ?? '—'} {indi.birthPlace ? `(${indi.birthPlace})` : ''}
+                              {indi.birthDate ?? '—'}
+                              {indi.birthPlace
+                                ? `${indi.birthDate ? ', ' : ' '}${indi.birthPlace}`
+                                : ''}
                             </span>
                           </div>
                           <div className={styles.detailRow}>
                             <span className={styles.detailLabel}>Śmierć:</span>
                             <span className={styles.detailValue}>
-                              {indi.deathDate ?? (indi.deathIndicated ? 'Tak' : '—')}{' '}
-                              {indi.deathPlace ? `(${indi.deathPlace})` : ''}
+                              {indi.deathDate ?? (indi.deathIndicated ? 'Tak' : '—')}
+                              {indi.deathPlace
+                                ? `${indi.deathDate ? ', ' : ' '}${indi.deathPlace}`
+                                : ''}
                             </span>
                           </div>
                           {indi.parentGivenNames.length > 0 && (
@@ -994,8 +1003,10 @@ export default function GedcomImportPage() {
                           <div className={styles.detailRow}>
                             <span className={styles.detailLabel}>Data i miejsce ślubu:</span>
                             <span className={styles.detailValue}>
-                              {fam.weddingDate ?? '—'}{' '}
-                              {fam.weddingPlace ? `(${fam.weddingPlace})` : ''}
+                              {fam.weddingDate ?? '—'}
+                              {fam.weddingPlace
+                                ? `${fam.weddingDate ? ', ' : ' '}${fam.weddingPlace}`
+                                : ''}
                             </span>
                           </div>
                           <div className={styles.detailRow}>

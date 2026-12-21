@@ -103,7 +103,9 @@ public class BurialService {
                     .filter(b -> includeNonCurrent || Boolean.TRUE.equals(b.getIsCurrent()))
                     .filter(b -> b.getPerson() != null)
                     .filter(b -> includeArchived || !Boolean.TRUE.equals(b.getPerson().getIsArchived()))
-                    .filter(b -> sex == null || b.getPerson().getSex() == sex)
+                    .filter(b -> sex == null
+                            || b.getPerson().getSex() == sex
+                            || (sex == PersonSex.UNKNOWN && b.getPerson().getSex() == null))
                     .map(b -> toBurialItemDto(b, inOther || isAdmin))
                     .filter(item -> matchesSearch(item, grave, cem, normSearch))
                     .sorted(burialComparator)

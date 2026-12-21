@@ -1,84 +1,241 @@
 .treeContainer {
+  --gap: 32px;
+  --reserve: 36px;
+
+  container-type: inline-size;
   width: 100%;
   max-width: 100%;
   overflow-x: hidden;
   padding: 0.5rem 0;
 }
 
-/* ==========================================================================
-   DESKTOP (> 860px): Bottom-Up Pedigree
-   - Every card has identical fixed height (68px)
-   - Zero-gap T-connectors touching the exact center of card borders
-   ========================================================================== */
+/* ==========================================================================\n+   PC (> 860px): poziome drzewo z kolumnami dopasowanymi do dostępnej szerokości\n+   ========================================================================== */
 .desktopTree {
   display: block;
   width: 100%;
 }
 
-.mobileStaggeredGrid {
+.mobileStaggeredWrap {
   display: none;
 }
 
-.branchDesktop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-  width: 100%;
+.treeInner {
+  --card-w: calc((100cqw - var(--reserve) - (var(--n) - 1) * var(--gap)) / var(--n));
+
+  padding-right: var(--reserve);
 }
 
-.parentsRowDesktop {
+.generationHeaders {
+  display: flex;
+  gap: var(--gap);
+  margin-bottom: 0.5rem;
+}
+
+.generationHeaders .generationHeader {
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+}
+
+.generationHeader {
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.branch {
   display: flex;
   flex-direction: row;
-  align-items: flex-end;
-  justify-content: center;
-  width: 100%;
-}
-
-.parentHalfDesktop {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
   align-items: center;
 }
 
-.stemDownFromParent {
-  width: 2px;
-  height: 12px;
-  background-color: #94a3b8;
+.cardCell {
+  position: relative;
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+  display: flex;
 }
 
-.horizontalBridgeDesktop {
-  width: 50%;
+.cardCell > .nodeCard,
+.cardCell > .nodeCardEmpty {
+  flex: 1;
+  min-width: 0;
+}
+
+.stubRight {
+  flex: 0 0 calc(var(--gap) / 2);
+  width: calc(var(--gap) / 2);
   height: 2px;
   background-color: #94a3b8;
 }
 
-.stemDownToChild {
-  width: 2px;
-  height: 12px;
+.parentsCol {
+  display: flex;
+  flex-direction: column;
+  margin-left: calc(var(--gap) / 2);
+}
+
+.parentWrap {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.parentWrap::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--gap) / -2);
+  width: calc(var(--gap) / 2);
+  top: 50%;
+  height: 2px;
+  transform: translateY(-1px);
   background-color: #94a3b8;
 }
 
-.desktopCardSlot {
-  width: 100%;
-  padding: 0 4px;
-  display: flex;
+.parentWrap::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--gap) / -2);
+  width: 2px;
+  background-color: #94a3b8;
+}
+
+.parentWrapFather::after {
+  top: 50%;
+  bottom: 0;
+}
+
+.parentWrapMother::after {
+  top: 0;
+  bottom: 50%;
+}
+
+.expandCircleBtn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background-color: #2563eb;
+  color: #ffffff;
+  border: none;
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+}
+
+.expandCircleBtn:hover {
+  background-color: #1d4ed8;
+}
+
+.expandCircleDesktop {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.mobileCardWithArrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  column-gap: 4px;
+  align-items: center;
+  height: 100%;
+  width: 100%;
+}
+
+@media (max-width: 860px) {
+  .desktopTree {
+    display: none;
+  }
+
+  .mobileStaggeredWrap {
+    display: block;
+  }
+
+  .mobileHeaders,
+  .mobileStaggeredGrid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) 28px;
+    width: 100%;
+  }
+
+  .mobileHeaders {
+    margin-bottom: 0.5rem;
+  }
+
+  .mobileHeaders .generationHeader {
+    font-size: 0.62rem;
+    margin-right: 6px;
+  }
+
+  .mobileStaggeredGrid {
+    grid-template-rows: repeat(7, minmax(62px, auto));
+    row-gap: 6px;
+    align-items: stretch;
+  }
+
+  .nodeCard,
+  .nodeCardEmpty {
+    height: 100%;
+    min-height: 0;
+    padding: 0 0.4rem;
+    gap: 0.4rem;
+  }
+
+  .nodeName {
+    font-size: 0.75rem;
+    line-height: 1.15;
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .nodeLifespan {
+    font-size: 0.68rem;
+  }
+
+  .connUpRight {
+    border-left: 2px solid #94a3b8;
+    border-top: 2px solid #94a3b8;
+    border-top-left-radius: 4px;
+    margin-left: 50%;
+    margin-top: 31px;
+    margin-bottom: -6px;
+    pointer-events: none;
+  }
+
+  .connDownRight {
+    border-left: 2px solid #94a3b8;
+    border-bottom: 2px solid #94a3b8;
+    border-bottom-left-radius: 4px;
+    margin-left: 50%;
+    margin-bottom: 31px;
+    margin-top: -6px;
+    pointer-events: none;
+  }
 }
 
 /* Uniform Node Card (Exact same size for every node in the tree) */
 .nodeCard {
   width: 100%;
-  max-width: 220px;
-  height: 68px;
+  min-height: 48px;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-top-width: 4px;
   border-radius: 8px;
-  padding: 0 0.65rem;
+  padding: 0.15rem 0.55rem;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   display: flex;
   align-items: center;
@@ -87,7 +244,6 @@
   color: #0f172a;
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-  overflow: hidden;
 }
 
 .nodeCard:hover {
@@ -115,12 +271,11 @@
 
 .nodeCardEmpty {
   width: 100%;
-  max-width: 220px;
-  height: 68px;
+  min-height: 48px;
   background-color: #f8fafc;
   border: 1px dashed #cbd5e1;
   border-radius: 8px;
-  padding: 0 0.5rem;
+  padding: 0.15rem 0.45rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -139,83 +294,19 @@
 }
 
 .nodeName {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: #0f172a;
   line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   word-break: break-word;
 }
 
 .nodeLifespan {
-  font-size: 0.71rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #475569;
   margin-top: 0.15rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ==========================================================================
-   MOBILE / NARROW SCREEN (<= 860px):
-   7-Row x 7-Column Staggered Overlapping Grid (Matches User's Diagram 1:1)
-   - Col 1..4: Proband (Row 4)
-   - Col 3..6: Father (Row 2) & Mother (Row 6) -> overlaps Col 3!
-   - Col 5..8: Grandparents (Rows 1, 3, 5, 7) -> overlaps Col 5!
-   ========================================================================== */
-@media (max-width: 860px) {
-  .desktopTree {
-    display: none;
-  }
-
-  .mobileStaggeredGrid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: repeat(7, 62px);
-    row-gap: 6px;
-    width: 100%;
-    align-items: stretch;
-  }
-
-  .nodeCard,
-  .nodeCardEmpty {
-    max-width: none;
-    height: 100%;
-    padding: 0 0.45rem;
-  }
-
-  .nodeName {
-    font-size: 0.74rem;
-  }
-
-  .nodeLifespan {
-    font-size: 0.66rem;
-  }
-
-  /* L-shaped connectors on the 7x7 Grid */
-  .connUpRight {
-    border-left: 2px solid #94a3b8;
-    border-top: 2px solid #94a3b8;
-    border-top-left-radius: 4px;
-    margin-left: 50%;
-    margin-top: 31px;
-    margin-bottom: -6px;
-    pointer-events: none;
-  }
-
-  .connDownRight {
-    border-left: 2px solid #94a3b8;
-    border-bottom: 2px solid #94a3b8;
-    border-bottom-left-radius: 4px;
-    margin-left: 50%;
-    margin-bottom: 31px;
-    margin-top: -6px;
-    pointer-events: none;
-  }
+  line-height: 1.2;
 }
 
 /* ==========================================================================
@@ -368,63 +459,6 @@
 
 .modalBtnSecondary:hover {
   background-color: #f1f5f9;
-}
-
-/* Expand Further Ancestors Arrow Buttons (Only in /tree tab on leaf nodes) */
-.expandArrowTopBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  margin-bottom: 4px;
-  padding: 0.2rem 0.6rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #1d4ed8;
-  background-color: #eff6ff;
-  border: 1px solid #93c5fd;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.12);
-}
-
-.expandArrowTopBtn:hover {
-  background-color: #2563eb;
-  color: #ffffff;
-  border-color: #1d4ed8;
-  transform: translateY(-1px);
-}
-
-.mobileCardWithArrow {
-  position: relative;
-  height: 100%;
-  width: 100%;
-}
-
-.expandArrowRightBtn {
-  position: absolute;
-  right: -10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background-color: #2563eb;
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  font-size: 0.75rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
-  z-index: 5;
-}
-
-.expandArrowRightBtn:hover {
-  background-color: #1d4ed8;
 }
 
 /* Descendants / Step-Down Bar below Proband */

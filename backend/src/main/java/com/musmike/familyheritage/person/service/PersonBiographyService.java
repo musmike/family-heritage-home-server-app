@@ -67,7 +67,9 @@ public class PersonBiographyService {
 
         List<PersonListItemDto> filtered = personRepository.findAll().stream()
                 .filter(p -> includeArchived || !Boolean.TRUE.equals(p.getIsArchived()))
-                .filter(p -> sex == null || p.getSex() == sex)
+                .filter(p -> sex == null
+                        || p.getSex() == sex
+                        || (sex == PersonSex.UNKNOWN && p.getSex() == null))
                 .filter(p -> lifeState == null || p.getLifeState() == lifeState)
                 .map(this::toListItemDto)
                 .filter(item -> matchesSearch(item, normSearch))
@@ -261,7 +263,7 @@ public class PersonBiographyService {
         Person rootPerson = personRepository.findById(rootPersonId)
                 .orElseThrow(() -> new IllegalArgumentException("Person not found: " + rootPersonId));
 
-        int clampedGenerations = Math.clamp(maxGenerations, 1, 5);
+        int clampedGenerations = Math.clamp(maxGenerations, 1, 6);
         return buildAncestorNode(rootPerson, 1, clampedGenerations, null, null);
     }
 

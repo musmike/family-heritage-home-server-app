@@ -713,7 +713,7 @@ export default function PersonBiographyPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 className={styles.wikiSectionTitle} style={{ border: 'none', padding: 0 }}>
-                Surowe dane z ostatniego importu GEDCOM (widok administratora)
+                Surowe dane z ostatniego importu GEDCOM
               </h2>
               <button
                 type="button"

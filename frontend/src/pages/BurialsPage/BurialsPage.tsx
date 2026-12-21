@@ -1214,9 +1214,10 @@ export default function BurialsPage() {
             }}
             className={styles.selectInput}
           >
-            <option value="ALL">Wszystkie</option>
+            <option value="ALL">Wszyscy</option>
             <option value="MALE">Mężczyźni</option>
             <option value="FEMALE">Kobiety</option>
+            <option value="UNKNOWN">Nieznana</option>
           </select>
         </div>
 

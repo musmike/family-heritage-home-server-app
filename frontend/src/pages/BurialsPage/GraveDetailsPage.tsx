@@ -729,7 +729,8 @@ export default function GraveDetailsPage() {
                     <div className={styles.detailLine}>
                       <span className={styles.detailLabel}>Urodzenie:</span>
                       <span className={styles.detailValue}>
-                        {b.birthDateText ?? ''} {b.birthPlace ? `(${b.birthPlace})` : ''}
+                        {b.birthDateText ?? ''}
+                        {b.birthPlace ? `${b.birthDateText ? ', ' : ''}${b.birthPlace}` : ''}
                       </span>
                     </div>
                   )}
@@ -737,7 +738,8 @@ export default function GraveDetailsPage() {
                     <div className={styles.detailLine}>
                       <span className={styles.detailLabel}>Śmierć:</span>
                       <span className={styles.detailValue}>
-                        {b.deathDateText ?? ''} {b.deathPlace ? `(${b.deathPlace})` : ''}
+                        {b.deathDateText ?? ''}
+                        {b.deathPlace ? `${b.deathDateText ? ', ' : ''}${b.deathPlace}` : ''}
                       </span>
                     </div>
                   )}

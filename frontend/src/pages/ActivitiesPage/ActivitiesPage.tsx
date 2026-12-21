@@ -299,9 +299,6 @@ export default function ActivitiesPage() {
                 <div className={styles.rowMain}>
                   <div className={styles.rowTop}>
                     <span className={styles.typeBadge}>{act.actionLabel}</span>
-                    {act.adminOnly && (
-                      <span className={styles.adminBadge}>Widoczne dla administratora</span>
-                    )}
                     <span className={styles.descriptionText}>{act.description}</span>
                   </div>
                   <div className={styles.metaRow}>

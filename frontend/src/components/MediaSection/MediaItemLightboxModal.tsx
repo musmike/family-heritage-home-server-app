@@ -1947,7 +1947,7 @@ export default function MediaItemLightboxModal({
               </div>
               {isAdmin && activeItem.relativePath && (
                 <div className={styles.breakableCode}>
-                  Ścieżka na dysku (widoczna dla administratora):{' '}
+                  Ścieżka na dysku:{' '}
                   {activeSelectedVersion?.relativePath ?? activeItem.relativePath}
                 </div>
               )}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { biographyApi } from '../../api/biographyApi';
 import Loader from '../Loader/Loader';
@@ -45,12 +45,32 @@ const getBorderClass = (sex: PersonSex | null): string => {
   return styles.borderNeutral;
 };
 
-const getOptimalGenerations = (mode: 'biography' | 'full-tree'): number => {
+const GENERATION_TITLES = [
+  'Proband',
+  'Rodzice',
+  'Dziadkowie',
+  'Pradziadkowie',
+  'Prapradziadkowie',
+  '3x pradziadkowie',
+];
+
+const MAX_GENERATIONS = 5;
+const MIN_COL_WIDTH = 180;
+const COL_GAP = 32;
+const RESERVE = 36;
+
+const getOptimalGenerations = (
+  mode: 'biography' | 'full-tree',
+  containerWidth: number
+): number => {
   if (mode === 'biography') return 3;
-  if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
-    return 4;
+  if (typeof window === 'undefined' || window.matchMedia('(max-width: 860px)').matches) {
+    return 3;
   }
-  return 3;
+  const screenHeight = window.screen.height * window.devicePixelRatio;
+  const resolutionLimit = screenHeight >= 900 ? 5 : 4;
+  const fit = Math.floor((containerWidth - RESERVE + COL_GAP) / (MIN_COL_WIDTH + COL_GAP));
+  return Math.min(MAX_GENERATIONS, resolutionLimit, Math.max(3, fit));
 };
 
 export default function AncestorTree({
@@ -58,23 +78,36 @@ export default function AncestorTree({
   mode,
   onSelectProband,
 }: AncestorTreeProps) {
-  const [generations, setGenerations] = useState<number>(() => getOptimalGenerations(mode));
+  const [generations, setGenerations] = useState<number>(3);
+  const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
+  const [isGenerationCountReady, setIsGenerationCountReady] = useState(false);
   const [treeRoot, setTreeRoot] = useState<AncestorTreeNodeDto | null>(null);
   const [selectedModalNode, setSelectedModalNode] = useState<AncestorTreeNodeDto | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const handleResize = () => {
-      setGenerations(getOptimalGenerations(mode));
+  useLayoutEffect(() => {
+    if (!containerEl) return;
+    const update = () => {
+      const width = containerEl.clientWidth;
+      if (width <= 0) return;
+      setGenerations(getOptimalGenerations(mode, width));
+      setIsGenerationCountReady(true);
     };
-    window.addEventListener('resize', handleResize);
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(containerEl);
     return () => {
-      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
     };
-  }, [mode]);
+  }, [mode, containerEl]);
 
   useEffect(() => {
+    if (!containerEl || !isGenerationCountReady) return;
     const loadTree = async () => {
       setIsLoading(true);
       setError(null);
@@ -88,7 +121,7 @@ export default function AncestorTree({
       }
     };
     void loadTree();
-  }, [rootPersonId, generations]);
+  }, [rootPersonId, generations, containerEl, isGenerationCountReady]);
 
   const renderCardButton = (
     node: AncestorTreeNodeDto | null,
@@ -134,56 +167,49 @@ export default function AncestorTree({
     );
   };
 
-  // Desktop recursive bottom-up renderer (Father on Left, Mother on Right)
-  const renderDesktopBranch = (
+  const renderBranch = (
     node: AncestorTreeNodeDto | null,
     currentGen: number,
     expectedSex: PersonSex
   ) => {
-    const hasFurther = currentGen < generations;
-    const showExpandTopArrow =
+    const hasFurther = node !== null && currentGen < generations;
+    const showExpand =
       mode === 'full-tree' &&
-      !hasFurther &&
       node !== null &&
+      currentGen === generations &&
       node.hasMoreAncestors === true &&
       onSelectProband !== undefined;
 
     return (
-      <div className={styles.branchDesktop}>
+      <div className={styles.branch}>
+        <div className={styles.cardCell}>
+          {renderCardButton(node, expectedSex, currentGen === 1)}
+          {showExpand && node && (
+            <button
+              type="button"
+              title="Pokaż dalszych przodków tej osoby"
+              aria-label="Pokaż dalszych przodków tej osoby"
+              data-testid={`tree-expand-ancestors-${String(node.id)}`}
+              onClick={() => onSelectProband?.(node.id)}
+              className={`${styles.expandCircleBtn} ${styles.expandCircleDesktop}`}
+            >
+              {'>'}
+            </button>
+          )}
+        </div>
         {hasFurther && (
           <>
-            <div className={styles.parentsRowDesktop}>
-              <div className={styles.parentHalfDesktop}>
-                {renderDesktopBranch(node?.father ?? null, currentGen + 1, 'MALE')}
-                <div className={styles.stemDownFromParent} aria-hidden="true" />
+            <div className={styles.stubRight} aria-hidden="true" />
+            <div className={styles.parentsCol}>
+              <div className={`${styles.parentWrap} ${styles.parentWrapFather}`}>
+                {renderBranch(node.father, currentGen + 1, 'MALE')}
               </div>
-              <div className={styles.parentHalfDesktop}>
-                {renderDesktopBranch(node?.mother ?? null, currentGen + 1, 'FEMALE')}
-                <div className={styles.stemDownFromParent} aria-hidden="true" />
+              <div className={`${styles.parentWrap} ${styles.parentWrapMother}`}>
+                {renderBranch(node.mother, currentGen + 1, 'FEMALE')}
               </div>
             </div>
-            <div className={styles.horizontalBridgeDesktop} aria-hidden="true" />
-            <div className={styles.stemDownToChild} aria-hidden="true" />
           </>
         )}
-
-        {showExpandTopArrow && (
-          <button
-            type="button"
-            title="Pokaż dalszych przodków tej osoby"
-            data-testid={`tree-expand-ancestors-${String(node.id)}`}
-            onClick={() => {
-              onSelectProband(node.id);
-            }}
-            className={styles.expandArrowTopBtn}
-          >
-            ↑ Dalsi przodkowie
-          </button>
-        )}
-
-        <div className={styles.desktopCardSlot}>
-          {renderCardButton(node, expectedSex, currentGen === 1)}
-        </div>
       </div>
     );
   };
@@ -202,19 +228,17 @@ export default function AncestorTree({
           <button
             type="button"
             title="Pokaż dalszych przodków tej osoby"
-            onClick={() => {
-              onSelectProband(node.id);
-            }}
-            className={styles.expandArrowRightBtn}
+            aria-label="Pokaż dalszych przodków tej osoby"
+            onClick={() => onSelectProband(node.id)}
+            className={styles.expandCircleBtn}
           >
-            →
+            {'>'}
           </button>
         )}
       </div>
     );
   };
 
-  // Mobile 7x7 Staggered Overlapping Grid renderer (matches user's diagram 1:1)
   const renderMobileStaggeredTree = (root: AncestorTreeNodeDto) => {
     const father = root.father;
     const mother = root.mother;
@@ -224,79 +248,50 @@ export default function AncestorTree({
     const matGrandmother = mother?.mother ?? null;
 
     return (
-      <div className={styles.mobileStaggeredGrid}>
-        {/* Connectors */}
-        <div
-          className={styles.connUpRight}
-          style={{ gridRow: '2 / 4', gridColumn: '2 / 3' }}
-          aria-hidden="true"
-        />
-        <div
-          className={styles.connDownRight}
-          style={{ gridRow: '5 / 7', gridColumn: '2 / 3' }}
-          aria-hidden="true"
-        />
-        <div
-          className={styles.connUpRight}
-          style={{ gridRow: '1 / 2', gridColumn: '4 / 5' }}
-          aria-hidden="true"
-        />
-        <div
-          className={styles.connDownRight}
-          style={{ gridRow: '3 / 4', gridColumn: '4 / 5' }}
-          aria-hidden="true"
-        />
-        <div
-          className={styles.connUpRight}
-          style={{ gridRow: '5 / 6', gridColumn: '4 / 5' }}
-          aria-hidden="true"
-        />
-        <div
-          className={styles.connDownRight}
-          style={{ gridRow: '7 / 8', gridColumn: '4 / 5' }}
-          aria-hidden="true"
-        />
-
-        {/* 1. Proband (Row 4, Cols 1..4) */}
-        <div style={{ gridRow: '4', gridColumn: '1 / 4' }}>
-          {renderCardButton(root, root.sex ?? 'UNKNOWN', true)}
-        </div>
-
-        {/* 2. Father (Row 2, Cols 3..6) */}
-        <div style={{ gridRow: '2', gridColumn: '3 / 6' }}>
-          {renderCardButton(father, 'MALE', false)}
-        </div>
-
-        {/* 3. Mother (Row 6, Cols 3..6) */}
-        <div style={{ gridRow: '6', gridColumn: '3 / 6' }}>
-          {renderCardButton(mother, 'FEMALE', false)}
-        </div>
-
-        {/* 4. Paternal Grandfather (Row 1, Cols 5..8) */}
-        <div style={{ gridRow: '1', gridColumn: '5 / 8' }}>
-          {renderMobileOuterCard(patGrandfather, 'MALE')}
-        </div>
-
-        {/* 5. Paternal Grandmother (Row 3, Cols 5..8) */}
-        <div style={{ gridRow: '3', gridColumn: '5 / 8' }}>
-          {renderMobileOuterCard(patGrandmother, 'FEMALE')}
-        </div>
-
-        {/* 6. Maternal Grandfather (Row 5, Cols 5..8) */}
-        <div style={{ gridRow: '5', gridColumn: '5 / 8' }}>
-          {renderMobileOuterCard(matGrandfather, 'MALE')}
-        </div>
-
-        {/* 7. Maternal Grandmother (Row 7, Cols 5..8) */}
-        <div style={{ gridRow: '7', gridColumn: '5 / 8' }}>
-          {renderMobileOuterCard(matGrandmother, 'FEMALE')}
+      <div className={styles.mobileStaggeredWrap}>
+        <div className={styles.mobileStaggeredGrid}>
+          <div className={styles.connUpRight} style={{ gridRow: '2 / 4', gridColumn: '2 / 3' }} aria-hidden="true" />
+          <div className={styles.connDownRight} style={{ gridRow: '5 / 7', gridColumn: '2 / 3' }} aria-hidden="true" />
+          <div className={styles.connUpRight} style={{ gridRow: '1 / 2', gridColumn: '4 / 5' }} aria-hidden="true" />
+          <div className={styles.connDownRight} style={{ gridRow: '3 / 4', gridColumn: '4 / 5' }} aria-hidden="true" />
+          <div className={styles.connUpRight} style={{ gridRow: '5 / 6', gridColumn: '4 / 5' }} aria-hidden="true" />
+          <div className={styles.connDownRight} style={{ gridRow: '7 / 8', gridColumn: '4 / 5' }} aria-hidden="true" />
+          <div style={{ gridRow: '4', gridColumn: '1 / 4' }}>
+            {renderCardButton(root, root.sex ?? 'UNKNOWN', true)}
+          </div>
+          <div style={{ gridRow: '2', gridColumn: '3 / 6' }}>
+            {renderCardButton(father, 'MALE', false)}
+          </div>
+          <div style={{ gridRow: '6', gridColumn: '3 / 6' }}>
+            {renderCardButton(mother, 'FEMALE', false)}
+          </div>
+          <div style={{ gridRow: '1', gridColumn: '5 / 9' }}>
+            {renderMobileOuterCard(patGrandfather, 'MALE')}
+          </div>
+          <div style={{ gridRow: '3', gridColumn: '5 / 9' }}>
+            {renderMobileOuterCard(patGrandmother, 'FEMALE')}
+          </div>
+          <div style={{ gridRow: '5', gridColumn: '5 / 9' }}>
+            {renderMobileOuterCard(matGrandfather, 'MALE')}
+          </div>
+          <div style={{ gridRow: '7', gridColumn: '5 / 9' }}>
+            {renderMobileOuterCard(matGrandmother, 'FEMALE')}
+          </div>
         </div>
       </div>
     );
   };
 
   if (isLoading) {
-    return <Loader size={32} />;
+    return (
+      <div
+        ref={setContainerEl}
+        className={styles.treeContainer}
+        style={{ '--n': generations } as CSSProperties}
+      >
+        <Loader size={32} />
+      </div>
+    );
   }
 
   if (error || !treeRoot) {
@@ -310,9 +305,23 @@ export default function AncestorTree({
   const probandChildren = treeRoot.children ?? [];
 
   return (
-    <div className={styles.treeContainer} data-testid="ancestor-tree-root">
+    <div
+      ref={setContainerEl}
+      className={styles.treeContainer}
+      style={{ '--n': generations } as CSSProperties}
+      data-testid="ancestor-tree-root"
+    >
       <div className={styles.desktopTree}>
-        {renderDesktopBranch(treeRoot, 1, treeRoot.sex ?? 'UNKNOWN')}
+        <div className={styles.treeInner}>
+          <div className={styles.generationHeaders}>
+            {GENERATION_TITLES.slice(0, generations).map(title => (
+              <div key={title} className={styles.generationHeader}>
+                {title}
+              </div>
+            ))}
+          </div>
+          {renderBranch(treeRoot, 1, treeRoot.sex ?? 'UNKNOWN')}
+        </div>
       </div>
 
       {renderMobileStaggeredTree(treeRoot)}
@@ -409,20 +418,20 @@ export default function AncestorTree({
                   <div className={styles.modalRow}>
                     <span className={styles.modalLabel}>Urodzenie</span>
                     <span className={styles.modalValue}>
-                      {selectedModalNode.birthDateText ?? ''}{' '}
+                      {selectedModalNode.birthDateText ?? ''}
                       {selectedModalNode.birthPlace
-                        ? `(${selectedModalNode.birthPlace})`
+                        ? `${selectedModalNode.birthDateText ? ', ' : ''}${selectedModalNode.birthPlace}`
                         : ''}
                     </span>
                   </div>
                 )}
                 {(selectedModalNode.weddingDateText ?? selectedModalNode.weddingPlace) && (
                   <div className={styles.modalRow}>
-                    <span className={styles.modalLabel}>Ślub z drugim rodzicem</span>
+                    <span className={styles.modalLabel}>Ślub</span>
                     <span className={styles.modalValue}>
-                      {selectedModalNode.weddingDateText ?? ''}{' '}
+                      {selectedModalNode.weddingDateText ?? ''}
                       {selectedModalNode.weddingPlace
-                        ? `(${selectedModalNode.weddingPlace})`
+                        ? `${selectedModalNode.weddingDateText ? ', ' : ''}${selectedModalNode.weddingPlace}`
                         : ''}
                     </span>
                   </div>
@@ -432,9 +441,9 @@ export default function AncestorTree({
                     <div className={styles.modalRow}>
                       <span className={styles.modalLabel}>Śmierć</span>
                       <span className={styles.modalValue}>
-                        {selectedModalNode.deathDateText ?? ''}{' '}
+                        {selectedModalNode.deathDateText ?? ''}
                         {selectedModalNode.deathPlace
-                          ? `(${selectedModalNode.deathPlace})`
+                          ? `${selectedModalNode.deathDateText ? ', ' : ''}${selectedModalNode.deathPlace}`
                           : ''}
                       </span>
                     </div>

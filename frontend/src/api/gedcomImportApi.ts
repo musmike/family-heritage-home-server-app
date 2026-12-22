@@ -4,6 +4,7 @@ import type {
   FamilyDecisionDto,
   FamilyMatchCandidateDto,
   ImportSessionHistoryItemDto,
+  ImportApplyProgressDto,
   ImportSessionResponseDto,
   IndividualDecisionDto,
   PersonMatchCandidateDto,
@@ -63,10 +64,17 @@ export const gedcomImportApi = {
   applySession: async (
     sessionId: number,
     absentDecisions: AbsentPersonDecisionDto[]
-  ): Promise<ImportSessionResponseDto> => {
-    const response = await api.post<ImportSessionResponseDto>(
+  ): Promise<ImportApplyProgressDto> => {
+    const response = await api.post<ImportApplyProgressDto>(
       `${BASE_PATH}/${String(sessionId)}/apply`,
       absentDecisions
+    );
+    return response.data;
+  },
+
+  getApplyProgress: async (sessionId: number): Promise<ImportApplyProgressDto> => {
+    const response = await api.get<ImportApplyProgressDto>(
+      `${BASE_PATH}/${String(sessionId)}/apply-progress`
     );
     return response.data;
   },

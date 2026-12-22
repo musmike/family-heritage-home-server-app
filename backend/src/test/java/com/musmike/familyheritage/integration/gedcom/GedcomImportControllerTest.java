@@ -3,6 +3,8 @@ package com.musmike.familyheritage.integration.gedcom;
 import tools.jackson.databind.ObjectMapper;
 import com.musmike.familyheritage.gedcom.dto.FamilyDecisionDto;
 import com.musmike.familyheritage.gedcom.dto.ImportSessionResponseDto;
+import com.musmike.familyheritage.gedcom.dto.ImportApplyProgressDto;
+import com.musmike.familyheritage.gedcom.service.GedcomImportSessionService;
 import com.musmike.familyheritage.gedcom.dto.IndividualDecisionDto;
 import com.musmike.familyheritage.integration.AbstractIntegrationTest;
 import com.musmike.familyheritage.gedcom.model.enums.DecisionAction;
@@ -34,8 +36,10 @@ class GedcomImportControllerTest extends AbstractIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private GedcomImportSessionService sessionService;
+
     @Test
-    @Transactional
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void shouldExecuteFullWizardFlowViaRestEndpoints() throws Exception {
         // 1. Upload GEDCOM file to create session
@@ -116,8 +120,22 @@ class GedcomImportControllerTest extends AbstractIntegrationTest {
                         .header("X-XSRF-TOKEN", CSRF_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[]"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COMPLETED"));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.sessionId").value(sessionId));
+
+        ImportApplyProgressDto applyProgress = null;
+        for (int attempt = 0; attempt < 50; attempt++) {
+            MvcResult progressResult = mockMvc.perform(get("/gedcom/import/sessions/{id}/apply-progress", sessionId))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            applyProgress = objectMapper.readValue(progressResult.getResponse().getContentAsString(), ImportApplyProgressDto.class);
+            if ("COMPLETED".equals(applyProgress.status()) || "FAILED".equals(applyProgress.status())) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(applyProgress);
+        org.junit.jupiter.api.Assertions.assertEquals("COMPLETED", applyProgress.status(), applyProgress.error());
 
         // 6. Get import history list
         mockMvc.perform(get("/gedcom/import/sessions"))
@@ -131,6 +149,9 @@ class GedcomImportControllerTest extends AbstractIntegrationTest {
                         .header("X-XSRF-TOKEN", CSRF_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        // This test runs outside a rollback-only transaction so the background worker can see the session.
+        sessionService.resetTreeData();
     }
 
     @Test

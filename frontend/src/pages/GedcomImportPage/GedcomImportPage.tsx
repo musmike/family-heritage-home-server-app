@@ -9,6 +9,7 @@ import type {
   FamilyDecisionDto,
   FamilyMatchCandidateDto,
   ImportSessionResponseDto,
+  ImportApplyProgressDto,
   IndividualDecisionDto,
   MatchClassification,
   PersonMatchCandidateDto,
@@ -146,6 +147,7 @@ export default function GedcomImportPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [applyProgress, setApplyProgress] = useState<ImportApplyProgressDto | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -399,6 +401,7 @@ export default function GedcomImportPage() {
   const handleApplyImport = async () => {
     if (!activeSession) return;
     setIsSubmitting(true);
+    setApplyProgress(null);
     setErrorMessage(null);
     try {
       const payload = Object.entries(absentDecisions)
@@ -407,11 +410,26 @@ export default function GedcomImportPage() {
           personId: Number(idStr),
           action,
         }));
-      await gedcomImportApi.applySession(activeSession.sessionId, payload);
+      const sessionId = activeSession.sessionId;
+      setApplyProgress(await gedcomImportApi.applySession(sessionId, payload));
+      while (true) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        const progress = await gedcomImportApi.getApplyProgress(sessionId);
+        setApplyProgress(progress);
+        if (progress.status === 'NOT_STARTED') {
+          throw new Error(
+            'Backend nie ma już stanu tego zapisu. Odśwież stronę i sprawdź status importu przed ponowną próbą.'
+          );
+        }
+        if (progress.status === 'COMPLETED') break;
+        if (progress.status === 'FAILED') {
+          throw new Error(progress.error || 'Wystąpił błąd podczas zapisywania importu.');
+        }
+      }
       setActiveSession(null);
       setSuccessMessage('Import pliku GEDCOM został pomyślnie zatwierdzony i zapisany w bazie!');
-    } catch {
-      setErrorMessage('Wystąpił błąd podczas zapisywania importu.');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Wystąpił błąd podczas zapisywania importu.');
     } finally {
       setIsSubmitting(false);
     }
@@ -1348,9 +1366,32 @@ export default function GedcomImportPage() {
                 </div>
               )}
 
+              {isSubmitting && (
+                <div className={styles.importProgress} data-testid="apply-import-progress">
+                  <div className={styles.importProgressText} role="status">
+                    {applyProgress?.message ?? 'Uruchamianie zapisu do bazy...'} — {applyProgress?.progress ?? 0}%
+                  </div>
+                  <div
+                    className={styles.importProgressTrack}
+                    role="progressbar"
+                    aria-label="Zapisywanie importu GEDCOM do bazy"
+                    aria-valuenow={applyProgress?.progress ?? 0}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuetext={`${applyProgress?.progress ?? 0}% — ${applyProgress?.message ?? 'Zapis trwa'}`}
+                  >
+                    <div
+                      className={styles.importProgressIndicator}
+                      style={{ width: `${applyProgress?.progress ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className={styles.wizardFooter}>
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => {
                     setViewStep('FAMILIES');
                   }}
@@ -1367,7 +1408,7 @@ export default function GedcomImportPage() {
                   }}
                   className={styles.btnSuccess}
                 >
-                  {isSubmitting ? 'Zapisywanie zmian...' : '✓ Zatwierdź i wykonaj import'}
+                  {isSubmitting ? 'Zapisywanie do bazy...' : '✓ Zatwierdź i wykonaj import'}
                 </button>
               </div>
             </div>

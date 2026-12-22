@@ -6,9 +6,12 @@ import com.musmike.familyheritage.gedcom.dto.FamilyDecisionDto;
 import com.musmike.familyheritage.gedcom.dto.FamilyMatchCandidateDto;
 import com.musmike.familyheritage.gedcom.dto.ImportSessionHistoryItemDto;
 import com.musmike.familyheritage.gedcom.dto.ImportSessionResponseDto;
+import com.musmike.familyheritage.gedcom.dto.ImportApplyProgressDto;
 import com.musmike.familyheritage.gedcom.dto.IndividualDecisionDto;
 import com.musmike.familyheritage.gedcom.dto.PersonMatchCandidateDto;
 import com.musmike.familyheritage.gedcom.service.GedcomImportSessionService;
+import com.musmike.familyheritage.gedcom.service.GedcomImportApplyWorker;
+import com.musmike.familyheritage.gedcom.service.GedcomImportProgressService;
 import lombok.RequiredArgsConstructor;
 import org.gedcom4j.exception.GedcomParserException;
 import org.springframework.http.HttpStatus;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
 
 @RestController
 @RequestMapping("/gedcom/import/sessions")
@@ -25,6 +29,8 @@ import java.util.List;
 public class GedcomImportController {
 
     private final GedcomImportSessionService sessionService;
+    private final GedcomImportApplyWorker applyWorker;
+    private final GedcomImportProgressService progressService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImportSessionResponseDto> createSession(@RequestParam("file") MultipartFile file) throws Exception {
@@ -86,11 +92,25 @@ public class GedcomImportController {
     }
 
     @PostMapping("/{sessionId}/apply")
-    public ResponseEntity<ImportSessionResponseDto> applySession(
+    public ResponseEntity<ImportApplyProgressDto> applySession(
             @PathVariable Long sessionId,
             @RequestBody(required = false) List<AbsentPersonDecisionDto> absentPersonDecisions
     ) {
-        return ResponseEntity.ok(sessionService.applySession(sessionId, absentPersonDecisions));
+        if (!progressService.start(sessionId)) {
+            return ResponseEntity.accepted().body(progressService.get(sessionId));
+        }
+        try {
+            applyWorker.apply(sessionId, absentPersonDecisions == null ? List.of() : absentPersonDecisions);
+            return ResponseEntity.accepted().body(progressService.get(sessionId));
+        } catch (RejectedExecutionException exception) {
+            progressService.update(sessionId, "FAILED", 0, "Nie udało się uruchomić zapisu", "Kolejka importu jest pełna. Spróbuj ponownie za chwilę.");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(progressService.get(sessionId));
+        }
+    }
+
+    @GetMapping("/{sessionId}/apply-progress")
+    public ResponseEntity<ImportApplyProgressDto> getApplyProgress(@PathVariable Long sessionId) {
+        return ResponseEntity.ok(progressService.get(sessionId));
     }
 
     @PostMapping("/{sessionId}/restore")

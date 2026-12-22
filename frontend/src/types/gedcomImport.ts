@@ -141,6 +141,14 @@ export interface ImportSessionResponseDto {
   summaryPreview: ImportSummaryPreviewDto | null;
 }
 
+export interface ImportApplyProgressDto {
+  sessionId: number;
+  status: 'NOT_STARTED' | 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+  progress: number;
+  message: string;
+  error: string | null;
+}
+
 export interface ImportSessionHistoryItemDto {
   sessionId: number;
   fileName: string | null;

@@ -46,6 +46,7 @@ import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.function.BiConsumer;
 
 @Service
 @RequiredArgsConstructor
@@ -239,6 +240,15 @@ public class GedcomImportSessionService {
             Long sessionId,
             List<AbsentPersonDecisionDto> absentPersonDecisions
     ) {
+        return applySession(sessionId, absentPersonDecisions, (progress, message) -> {});
+    }
+
+    @Transactional
+    public ImportSessionResponseDto applySession(
+            Long sessionId,
+            List<AbsentPersonDecisionDto> absentPersonDecisions,
+            BiConsumer<Integer, String> progress
+    ) {
         GedcomImportSession session = findSessionOrThrow(sessionId);
         ensureNotCompleted(session);
         if (session.getStatus() != ImportSessionStatus.REVIEW_SUMMARY) {
@@ -290,7 +300,7 @@ public class GedcomImportSessionService {
         );
 
         GedcomImportApplier.AppliedImportResult appliedResult =
-                importApplier.applyImport(state.getParsedFile(), indiDecisions, famDecisions, absentMap);
+                importApplier.applyImport(state.getParsedFile(), indiDecisions, famDecisions, absentMap, progress);
 
         state.setResolvedPersonIds(appliedResult.resolvedPersonIds());
         state.setResolvedFamilyIds(appliedResult.resolvedFamilyIds());

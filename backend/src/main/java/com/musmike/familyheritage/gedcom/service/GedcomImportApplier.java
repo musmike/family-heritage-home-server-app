@@ -69,6 +69,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.BiConsumer;
 
 @Service
 @RequiredArgsConstructor
@@ -113,6 +114,18 @@ public class GedcomImportApplier {
             Map<String, FamilyDecisionDto> familyDecisions,
             Map<Long, AbsentPersonAction> absentPersonDecisions
     ) {
+        return applyImport(parsedFile, individualDecisions, familyDecisions, absentPersonDecisions, (progress, message) -> {});
+    }
+
+    @Transactional
+    public AppliedImportResult applyImport(
+            ParsedGedcomFileDto parsedFile,
+            Map<String, IndividualDecisionDto> individualDecisions,
+            Map<String, FamilyDecisionDto> familyDecisions,
+            Map<Long, AbsentPersonAction> absentPersonDecisions,
+            BiConsumer<Integer, String> progress
+    ) {
+        progress.accept(3, "Przygotowywanie zapisu");
         UserCode rolePrincipal = findSystemCode(
                 CodeCategory.EVENT_PARTICIPANT_ROLE.name(),
                 EventParticipantRole.PRINCIPAL.name()
@@ -135,7 +148,9 @@ public class GedcomImportApplier {
         Map<String, Long> resolvedGedRefToPersonId = new HashMap<>();
         Set<Long> activePersonIdsInImport = new HashSet<>();
 
-        for (ParsedGedcomIndividualDto gedIndi : parsedFile.getIndividuals()) {
+        List<ParsedGedcomIndividualDto> individuals = parsedFile.getIndividuals();
+        int individualIndex = 0;
+        for (ParsedGedcomIndividualDto gedIndi : individuals) {
             IndividualDecisionDto decision = individualDecisions.get(gedIndi.getGedRefId());
             Person savedPerson = applyIndividual(
                     gedIndi,
@@ -148,6 +163,11 @@ public class GedcomImportApplier {
             );
             resolvedGedRefToPersonId.put(gedIndi.getGedRefId(), savedPerson.getId());
             activePersonIdsInImport.add(savedPerson.getId());
+            individualIndex++;
+            if (individualIndex == individuals.size() || individualIndex % Math.max(1, individuals.size() / 100) == 0) {
+                progress.accept(5 + (int) (40L * individualIndex / Math.max(1, individuals.size())),
+                        "Zapisywanie osób: " + individualIndex + " z " + individuals.size());
+            }
         }
 
         personRepository.flush();
@@ -155,7 +175,9 @@ public class GedcomImportApplier {
         // 2. Apply Families and keep track of active Family IDs
         Map<String, Long> resolvedGedRefToFamilyId = new HashMap<>();
         Set<Long> activeFamilyIdsInImport = new HashSet<>();
-        for (ParsedGedcomFamilyDto gedFam : parsedFile.getFamilies()) {
+        List<ParsedGedcomFamilyDto> families = parsedFile.getFamilies();
+        int familyIndex = 0;
+        for (ParsedGedcomFamilyDto gedFam : families) {
             FamilyDecisionDto decision = familyDecisions.get(gedFam.getGedRefId());
             Family savedFamily = applyFamily(
                     gedFam,
@@ -168,6 +190,11 @@ public class GedcomImportApplier {
                 resolvedGedRefToFamilyId.put(gedFam.getGedRefId(), savedFamily.getId());
                 activeFamilyIdsInImport.add(savedFamily.getId());
             }
+            familyIndex++;
+            if (familyIndex == families.size() || familyIndex % Math.max(1, families.size() / 100) == 0) {
+                progress.accept(45 + (int) (40L * familyIndex / Math.max(1, families.size())),
+                        "Zapisywanie rodzin: " + familyIndex + " z " + families.size());
+            }
         }
 
         entityManager.flush();
@@ -179,12 +206,15 @@ public class GedcomImportApplier {
                 .toList();
         familyRepository.deleteAll(familiesToDelete);
         familyRepository.flush();
+        progress.accept(88, "Porządkowanie rodzin");
 
         // 4. Process people absent from the current import (ARCHIVE vs DELETE)
         processAbsentPeople(activePersonIdsInImport, absentPersonDecisions);
+        progress.accept(94, "Porządkowanie osób i powiązań");
 
         entityManager.flush();
         cleanUpOrphans();
+        progress.accept(98, "Kończenie zapisu");
 
         return new AppliedImportResult(resolvedGedRefToPersonId, resolvedGedRefToFamilyId);
     }

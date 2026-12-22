@@ -14,6 +14,7 @@ vi.mock('../../api/gedcomImportApi', () => ({
     confirmIndividuals: vi.fn(),
     confirmFamilies: vi.fn(),
     applySession: vi.fn(),
+    getApplyProgress: vi.fn(),
     restoreSession: vi.fn(),
     lookupPeople: vi.fn(),
     lookupFamilies: vi.fn(),
@@ -152,8 +153,18 @@ describe('GedcomImportPage Component', () => {
     mockedApi.confirmIndividuals.mockResolvedValue(mockStep2Session);
     mockedApi.confirmFamilies.mockResolvedValue(mockStep3Session);
     mockedApi.applySession.mockResolvedValue({
-      ...mockStep3Session,
+      sessionId: 10,
+      status: 'QUEUED',
+      progress: 0,
+      message: 'Oczekiwanie na zapis',
+      error: null,
+    });
+    mockedApi.getApplyProgress.mockResolvedValue({
+      sessionId: 10,
       status: 'COMPLETED',
+      progress: 100,
+      message: 'Import zapisany',
+      error: null,
     });
 
     render(
@@ -218,7 +229,9 @@ describe('GedcomImportPage Component', () => {
         { personId: 88, action: 'ARCHIVE' },
       ]);
     });
-    expect(screen.getByTestId('import-success-banner')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('import-success-banner')).toBeInTheDocument();
+    });
   });
 
   it('should allow cancelling an active session', async () => {

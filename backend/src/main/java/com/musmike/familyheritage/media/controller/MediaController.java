@@ -11,6 +11,7 @@ import com.musmike.familyheritage.media.dto.MediaGalleryPageDto;
 import com.musmike.familyheritage.media.dto.MediaItemDto;
 import com.musmike.familyheritage.media.dto.SaveMediaCollectionRequestDto;
 import com.musmike.familyheritage.media.dto.UpdateMediaItemRequestDto;
+import com.musmike.familyheritage.media.dto.UpdateMediaVersionRequestDto;
 import com.musmike.familyheritage.media.model.enums.MediaPrimaryContext;
 import com.musmike.familyheritage.media.model.enums.MediaType;
 import com.musmike.familyheritage.media.service.MediaService;
@@ -239,6 +240,16 @@ public class MediaController {
     ) {
         ensureAdmin();
         return ResponseEntity.ok(mediaService.setMainMediaVersion(mediaId, versionId));
+    }
+
+    @PutMapping("/{mediaId:\\d+}/versions/{versionId:\\d+}")
+    public ResponseEntity<MediaItemDto> updateMediaVersion(
+            @PathVariable Long mediaId,
+            @PathVariable Long versionId,
+            @RequestBody UpdateMediaVersionRequestDto request
+    ) {
+        ensureAdmin();
+        return ResponseEntity.ok(mediaService.updateMediaVersion(mediaId, versionId, request));
     }
 
     @DeleteMapping("/{mediaId:\\d+}/versions/{versionId:\\d+}")

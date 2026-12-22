@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, use } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { burialApi } from '../../api/burialApi';
-import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import styles from './BurialsPage.module.css';
 import MediaGallerySection from '../../components/MediaSection/MediaGallerySection';
 import type {
@@ -12,7 +12,7 @@ import type {
   CemeteryGroupDto,
   GraveGroupDto,
 } from '../../types/burial';
-import type { PersonListItemDto, PersonSex } from '../../types/biography';
+import type { PersonSex } from '../../types/biography';
 
 const GRAVE_TYPE_OPTIONS = [
   { value: 'SINGLE', label: 'Pojedynczy' },
@@ -94,8 +94,6 @@ export default function GraveDetailsPage() {
   const epitaphRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Admin Add / Merge Person into Grave
-  const [personSearchQuery, setPersonSearchQuery] = useState<string>('');
-  const [personSearchResults, setPersonSearchResults] = useState<PersonListItemDto[]>([]);
 
   useEffect(() => {
     const syncTextareas = () => {
@@ -182,20 +180,6 @@ export default function GraveDetailsPage() {
     }
   };
 
-  const handleSearchPeople = async () => {
-    try {
-      const page = await biographyApi.listPeople({
-        search: personSearchQuery,
-        includeArchived: true,
-        page: 0,
-        size: 8,
-      });
-      setPersonSearchResults(page.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
-  };
-
   const handleAddPerson = async (personId: number) => {
     if (!grave) return;
     setErrorMessage(null);
@@ -205,8 +189,6 @@ export default function GraveDetailsPage() {
         current: true,
       });
       setGrave(updated);
-      setPersonSearchResults([]);
-      setPersonSearchQuery('');
     } catch {
       setErrorMessage('Nie udało się przypisać osoby do tego nagrobka.');
     }
@@ -357,9 +339,6 @@ export default function GraveDetailsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="edit-grave-form"
-          onClick={() => {
-            setIsEditingGrave(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -559,9 +538,6 @@ export default function GraveDetailsPage() {
       {isAdmin && showDeleteGraveConfirm && (
         <div
           className={styles.modalBackdrop}
-          onClick={() => {
-            setShowDeleteGraveConfirm(false);
-          }}
         >
           <div
             className={styles.smallModalDialog}
@@ -804,48 +780,13 @@ export default function GraveDetailsPage() {
             <div className={styles.filterLabel} style={{ marginBottom: '0.5rem' }}>
               Połącz grób / dodaj kolejną osobę do tego nagrobka
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                data-testid="merge-person-search-input"
-                placeholder="Wpisz imię lub nazwisko osoby..."
-                value={personSearchQuery}
-                onChange={e => {
-                  setPersonSearchQuery(e.target.value);
-                }}
-                className={styles.textInput}
-                style={{ flex: 1, minWidth: '220px' }}
-              />
-              <button
-                type="button"
-                data-testid="merge-person-search-button"
-                onClick={() => {
-                  void handleSearchPeople();
-                }}
-                className={styles.btnSecondary}
-              >
-                Szukaj osoby
-              </button>
-            </div>
-
-            {personSearchResults.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.75rem' }}>
-                {personSearchResults.map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    data-testid={`add-person-to-grave-${String(p.id)}`}
-                    onClick={() => {
-                      void handleAddPerson(p.id);
-                    }}
-                    className={styles.btnSecondary}
-                  >
-                    + Dodaj do tego grobu: {p.givenName} {p.surname} ({p.birthYear ?? '?'}
-                    {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
-                  </button>
-                ))}
-              </div>
-            )}
+            <PersonPickerModal
+              title="Dodaj osobę do grobu"
+              buttonLabel="Wybierz osobę z bazy"
+              lifeStateFilter="DECEASED"
+              buttonClassName={styles.btnSecondary}
+              onSelect={person => void handleAddPerson(person.id)}
+            />
           </div>
         )}
       </section>

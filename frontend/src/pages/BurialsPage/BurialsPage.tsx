@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, use } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { burialApi } from '../../api/burialApi';
-import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
 import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
 import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import styles from './BurialsPage.module.css';
 import { mediaApi } from '../../api/mediaApi';
 import type {
@@ -14,7 +14,7 @@ import type {
   BurialsOverviewDto,
   CemeteryGroupDto,
 } from '../../types/burial';
-import type { PersonListItemDto, PersonSex } from '../../types/biography';
+import type { PersonSex } from '../../types/biography';
 
 export const MANAGEMENT_TYPE_OPTIONS = [
   { value: 'PARISH', label: 'Parafialny' },
@@ -122,8 +122,6 @@ export default function BurialsPage() {
   const [newGraveEpitaph, setNewGraveEpitaph] = useState<string>('');
   const [newGravePersonId, setNewGravePersonId] = useState<number | null>(null);
   const [newGravePersonLabel, setNewGravePersonLabel] = useState<string | null>(null);
-  const [newGravePersonSearch, setNewGravePersonSearch] = useState<string>('');
-  const [newGravePersonResults, setNewGravePersonResults] = useState<PersonListItemDto[]>([]);
   const newGraveDescRef = useRef<HTMLTextAreaElement | null>(null);
   const newGraveEpitaphRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -275,24 +273,8 @@ export default function BurialsPage() {
     setNewGraveEpitaph('');
     setNewGravePersonId(null);
     setNewGravePersonLabel(null);
-    setNewGravePersonSearch('');
-    setNewGravePersonResults([]);
     setShowCemeteryForm(false);
     setShowCreateGraveForm(true);
-  };
-
-  const handleSearchNewGravePerson = async () => {
-    try {
-      const page = await biographyApi.listPeople({
-        search: newGravePersonSearch,
-        includeArchived: true,
-        page: 0,
-        size: 8,
-      });
-      setNewGravePersonResults(page.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
   };
 
   const handleCreateGrave = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -519,9 +501,6 @@ export default function BurialsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="cemetery-form-section"
-          onClick={() => {
-            setShowCemeteryForm(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -677,9 +656,6 @@ export default function BurialsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="create-grave-form-section"
-          onClick={() => {
-            setShowCreateGraveForm(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -852,25 +828,17 @@ export default function BurialsPage() {
                     </strong>
                   </span>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <input
-                      type="text"
-                      placeholder="Wyszukaj osobę po imieniu lub nazwisku..."
-                      value={newGravePersonSearch}
-                      onChange={e => {
-                        setNewGravePersonSearch(e.target.value);
+                    <PersonPickerModal
+                      title="Wybierz osobę pochowaną w grobie"
+                      buttonLabel="Wybierz osobę z bazy"
+                      selectedLabel={newGravePersonLabel}
+                      lifeStateFilter="DECEASED"
+                      buttonClassName={styles.btnSecondary}
+                      onSelect={person => {
+                        setNewGravePersonId(person.id);
+                        setNewGravePersonLabel(formatPersonDisplayName(person));
                       }}
-                      className={styles.textInput}
-                      style={{ flex: 1, minWidth: '200px' }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleSearchNewGravePerson();
-                      }}
-                      className={styles.btnSecondary}
-                    >
-                      Szukaj osoby
-                    </button>
                     {newGravePersonId !== null && (
                       <button
                         type="button"
@@ -885,25 +853,6 @@ export default function BurialsPage() {
                     )}
                   </div>
 
-                  {newGravePersonResults.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.4rem' }}>
-                      {newGravePersonResults.map(p => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            setNewGravePersonId(p.id);
-                            setNewGravePersonLabel(formatPersonDisplayName(p));
-                            setNewGravePersonResults([]);
-                          }}
-                          className={styles.btnSecondary}
-                        >
-                          ✓ Wybierz: {formatPersonDisplayName(p)} ({p.birthYear ?? '?'}
-                          {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
@@ -939,9 +888,6 @@ export default function BurialsPage() {
           <div
             className={styles.modalBackdrop}
             data-testid="bulk-assign-panel"
-            onClick={() => {
-              setShowBulkAssignPanel(false);
-            }}
           >
             <div
               className={styles.largeModalDialog}
@@ -1076,9 +1022,6 @@ export default function BurialsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="confirm-delete-cemetery-modal"
-          onClick={() => {
-            setCemeteryToDelete(null);
-          }}
         >
           <div
             className={styles.smallModalDialog}

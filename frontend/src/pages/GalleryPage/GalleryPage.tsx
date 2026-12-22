@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, use } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { mediaApi } from '../../api/mediaApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
 import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
@@ -177,8 +177,6 @@ export default function GalleryPage() {
   // Multi-Person Filter
   const [selectedPersons, setSelectedPersons] = useState<{ id: number; name: string }[]>([]);
   const [matchAllPersons, setMatchAllPersons] = useState<boolean>(true);
-  const [personQuery, setPersonQuery] = useState<string>('');
-  const [personResults, setPersonResults] = useState<PersonListItemDto[]>([]);
 
   // Admin Create/Edit Collection / Dated Album Modal State
   const [showCreateCollection, setShowCreateCollection] = useState<boolean>(false);
@@ -1234,28 +1232,12 @@ export default function GalleryPage() {
     }
   };
 
-  const handleSearchPersonFilter = async () => {
-    try {
-      const res = await biographyApi.listPeople({
-        search: personQuery,
-        includeArchived: true,
-        page: 0,
-        size: 8,
-      });
-      setPersonResults(res.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
-  };
-
   const handleAddPersonToFilter = (p: PersonListItemDto) => {
     const fullName = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
     if (!selectedPersons.some(sp => sp.id === p.id)) {
       setSelectedPersons(prev => [...prev, { id: p.id, name: fullName }]);
       setPage(0);
     }
-    setPersonResults([]);
-    setPersonQuery('');
   };
 
   const resetCollectionForm = () => {
@@ -2106,9 +2088,6 @@ export default function GalleryPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="create-collection-form"
-          onClick={() => {
-            setShowCreateCollection(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -2584,25 +2563,12 @@ export default function GalleryPage() {
 
         <div className={styles.personFilterRow}>
           <span className={styles.filterLabel}>Filtruj według osób:</span>
-          <input
-            type="text"
-            placeholder="Wpisz imię lub nazwisko..."
-            value={personQuery}
-            onChange={e => {
-              setPersonQuery(e.target.value);
-            }}
-            className={styles.textInput}
-            style={{ maxWidth: '220px', height: '34px' }}
+          <PersonPickerModal
+            title="Dodaj osobę do filtra galerii"
+            buttonLabel="Wybierz osobę"
+            buttonClassName={styles.btnSecondary}
+            onSelect={handleAddPersonToFilter}
           />
-          <button
-            type="button"
-            onClick={() => {
-              void handleSearchPersonFilter();
-            }}
-            className={styles.btnSecondary}
-          >
-            Szukaj osoby
-          </button>
           {selectedPersons.length > 1 && (
             <label
               style={{
@@ -2638,18 +2604,6 @@ export default function GalleryPage() {
                 ✕
               </button>
             </span>
-          ))}
-          {personResults.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                handleAddPersonToFilter(p);
-              }}
-              className={styles.btnSecondary}
-            >
-              + Wybierz: {p.givenName} {p.surname}
-            </button>
           ))}
         </div>
       </section>}
@@ -2782,9 +2736,6 @@ export default function GalleryPage() {
       {collectionToDelete && (
         <div
           className={styles.modalBackdrop}
-          onClick={() => {
-            setCollectionToDelete(null);
-          }}
         >
           <div
             className={styles.smallModalDialog}

@@ -4,10 +4,9 @@ import {
   userAssignmentApi,
   type UserPersonAssignmentDto,
 } from '../../api/userAssignmentApi';
-import { biographyApi } from '../../api/biographyApi';
 import Loader from '../../components/Loader/Loader';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import styles from './UsersManagementPage.module.css';
-import type { PersonListItemDto } from '../../types/biography';
 
 const translateRoleLabel = (role: 'ADMIN' | 'PRIVILEGED_GUEST' | 'GUEST'): string => {
   switch (role) {
@@ -34,8 +33,6 @@ export default function UsersManagementPage() {
   const [selectedPersonId, setSelectedPersonId] = useState<number | null>(null);
   const [selectedPersonLabel, setSelectedPersonLabel] = useState<string | null>(null);
 
-  const [personSearchQuery, setPersonSearchQuery] = useState<string>('');
-  const [personSearchResults, setPersonSearchResults] = useState<PersonListItemDto[]>([]);
 
   // Confirmation modal for deleting a user
   const [userToDelete, setUserToDelete] = useState<UserPersonAssignmentDto | null>(null);
@@ -64,8 +61,6 @@ export default function UsersManagementPage() {
     setRole('PRIVILEGED_GUEST');
     setSelectedPersonId(null);
     setSelectedPersonLabel(null);
-    setPersonSearchQuery('');
-    setPersonSearchResults([]);
   };
 
   const handleStartEdit = (u: UserPersonAssignmentDto) => {
@@ -81,15 +76,6 @@ export default function UsersManagementPage() {
     );
     setErrorMessage(null);
     setSuccessMessage(null);
-  };
-
-  const handleSearchPerson = async () => {
-    const page = await biographyApi.listPeople({
-      search: personSearchQuery,
-      page: 0,
-      size: 8,
-    });
-    setPersonSearchResults(page.content);
   };
 
   const handleSaveUser = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -260,25 +246,16 @@ export default function UsersManagementPage() {
               </div>
 
               <div className={styles.searchRow}>
-                <input
-                  type="text"
-                  placeholder="Wyszukaj osobę po nazwisku lub imieniu..."
-                  value={personSearchQuery}
-                  onChange={e => {
-                    setPersonSearchQuery(e.target.value);
+                <PersonPickerModal
+                  title="Przypisz osobę do konta"
+                  buttonLabel="Wybierz osobę z drzewa"
+                  selectedLabel={selectedPersonLabel}
+                  buttonClassName={styles.btnSecondary}
+                  onSelect={person => {
+                    setSelectedPersonId(person.id);
+                    setSelectedPersonLabel(`${person.givenName ?? ''} ${person.surname ?? ''}`.trim());
                   }}
-                  className={styles.input}
-                  style={{ flex: 1, minWidth: '200px' }}
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleSearchPerson();
-                  }}
-                  className={styles.btnSecondary}
-                >
-                  Szukaj osoby
-                </button>
                 {selectedPersonId !== null && (
                   <button
                     type="button"
@@ -293,26 +270,6 @@ export default function UsersManagementPage() {
                 )}
               </div>
 
-              {personSearchResults.length > 0 && (
-                <div className={styles.searchResults}>
-                  {personSearchResults.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPersonId(p.id);
-                        setSelectedPersonLabel(
-                          `${p.givenName ?? ''} ${p.surname ?? ''}`.trim()
-                        );
-                        setPersonSearchResults([]);
-                      }}
-                      className={styles.btnSecondary}
-                    >
-                      ✓ Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           ) : (
             <p className={styles.pageSubtitle}>

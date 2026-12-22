@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { gedcomImportApi } from '../../api/gedcomImportApi';
 import Loader from '../../components/Loader/Loader';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import styles from './GedcomImportPage.module.css';
 import type {
   AbsentPersonAction,
@@ -164,12 +165,6 @@ export default function GedcomImportPage() {
     Record<number, AbsentPersonAction | undefined>
   >({});
 
-  const [personLookupQuery, setPersonLookupQuery] = useState<Record<string, string | undefined>>(
-    {}
-  );
-  const [personLookupResults, setPersonLookupResults] = useState<
-    Record<string, PersonMatchCandidateDto[] | undefined>
-  >({});
   const [familyLookupQuery, setFamilyLookupQuery] = useState<Record<string, string | undefined>>(
     {}
   );
@@ -328,16 +323,6 @@ export default function GedcomImportPage() {
       ...prev,
       [gedRefId]: { gedRefId, action, targetFamilyId },
     }));
-  };
-
-  const handleSearchPeople = async (gedRefId: string) => {
-    const q = personLookupQuery[gedRefId] ?? '';
-    try {
-      const results = await gedcomImportApi.lookupPeople(q);
-      setPersonLookupResults(prev => ({ ...prev, [gedRefId]: results }));
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób w bazie.');
-    }
   };
 
   const handleSearchFamilies = async (gedRefId: string) => {
@@ -708,7 +693,6 @@ export default function GedcomImportPage() {
                 .map(match => {
                   const indi = match.gedcomIndividual;
                   const currentDecision = indiDecisions[indi.gedRefId];
-                  const lookupList = personLookupResults[indi.gedRefId] ?? [];
                   const isMatchedToNonDefaultCandidate =
                     currentDecision?.action === 'MATCH' &&
                     currentDecision.targetPersonId !== null &&
@@ -867,80 +851,15 @@ export default function GedcomImportPage() {
                             : '+ Utwórz jako nową osobę'}
                         </button>
 
-                        <div className={styles.lookupGroup}>
-                          <input
-                            type="text"
-                            placeholder="Szukaj innej osoby w bazie..."
-                            value={personLookupQuery[indi.gedRefId] ?? ''}
-                            onChange={e => {
-                              const val = e.target.value;
-                              setPersonLookupQuery(prev => ({
-                                ...prev,
-                                [indi.gedRefId]: val,
-                              }));
-                            }}
-                            className={styles.lookupInput}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleSearchPeople(indi.gedRefId);
-                            }}
-                            className={styles.btnSecondary}
-                          >
-                            Szukaj
-                          </button>
-                        </div>
+                        <PersonPickerModal
+                          title={`Wybierz osobę z bazy dla ${indi.givenName} ${indi.surname}`}
+                          buttonLabel="Wyszukaj i wybierz osobę z bazy"
+                          buttonClassName={styles.btnSecondary}
+                          onSelect={person => {
+                            handleSelectIndividualDecision(indi.gedRefId, 'MATCH', person.id);
+                          }}
+                        />
                       </div>
-
-                      {lookupList.length > 0 && (
-                        <div className={styles.lookupResultsBox}>
-                          {lookupList.map(item => {
-                            const isManualSelected =
-                              currentDecision?.action === 'MATCH' &&
-                              currentDecision.targetPersonId === item.personId;
-
-                            return (
-                              <div
-                                key={item.personId}
-                                className={`${styles.candidateItem} ${
-                                  isManualSelected ? styles.candidateItemSelected : ''
-                                }`}
-                              >
-                                <div className={styles.candidateTopRow}>
-                                  <div className={styles.candidateInfo}>
-                                    <strong>
-                                      {item.givenName} {item.surname}
-                                    </strong>{' '}
-                                    <span>(ID: #{item.personId})</span>
-                                    {item.archived && (
-                                      <span className={styles.archivedTag}>Zarchiwizowana</span>
-                                    )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      handleSelectIndividualDecision(
-                                        indi.gedRefId,
-                                        'MATCH',
-                                        item.personId
-                                      );
-                                    }}
-                                    className={`${styles.btnChoice} ${
-                                      isManualSelected ? styles.btnChoiceSelectedMatch : ''
-                                    }`}
-                                  >
-                                    {isManualSelected
-                                      ? '✓ Wybrano (połącz)'
-                                      : 'Wybierz tę osobę'}
-                                  </button>
-                                </div>
-                                {renderCandidateDetails(item)}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
                   );
                 })}

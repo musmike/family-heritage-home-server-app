@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, use } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { eventTimelineApi } from '../../api/eventTimelineApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
@@ -21,7 +21,7 @@ import type {
   SaveEventParticipantRequestDto,
   TimelineEventDto,
 } from '../../types/eventTimeline';
-import type { PersonListItemDto, PersonSex } from '../../types/biography';
+import type { PersonSex } from '../../types/biography';
 
 const formatPolishAge = (age: number | null, approximate: boolean): string | null => {
   if (age === null) return null;
@@ -117,8 +117,6 @@ export default function EventDetailsPage() {
     (SaveEventParticipantRequestDto & { displayLabel: string })[]
   >([]);
   const [partRoleCode, setPartRoleCode] = useState<string>('PRINCIPAL');
-  const [partPersonQuery, setPartPersonQuery] = useState<string>('');
-  const [partPersonResults, setPartPersonResults] = useState<PersonListItemDto[]>([]);
   const [partTextInput, setPartTextInput] = useState<string>('');
   const [partTextSex, setPartTextSex] = useState<PersonSex>('UNKNOWN');
 
@@ -295,20 +293,6 @@ export default function EventDetailsPage() {
       copy[targetIndex] = temp;
       return copy;
     });
-  };
-
-  const handleSearchPerson = async () => {
-    try {
-      const res = await biographyApi.listPeople({
-        search: partPersonQuery,
-        includeArchived: true,
-        page: 0,
-        size: 6,
-      });
-      setPartPersonResults(res.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
   };
 
   const handleSaveFullEvent = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -713,9 +697,6 @@ export default function EventDetailsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="edit-event-details-form"
-          onClick={() => {
-            setIsEditing(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -1155,26 +1136,22 @@ export default function EventDetailsPage() {
 
                     <div className={styles.formField}>
                       <span className={styles.filterLabel}>Dodaj osobę z drzewa</span>
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <input
-                          type="text"
-                          placeholder="Szukaj..."
-                          value={partPersonQuery}
-                          onChange={e => {
-                            setPartPersonQuery(e.target.value);
-                          }}
-                          className={styles.textInput}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleSearchPerson();
-                          }}
-                          className={styles.btnSecondary}
-                        >
-                          Szukaj
-                        </button>
-                      </div>
+                      <PersonPickerModal
+                        title="Dodaj uczestnika wydarzenia"
+                        buttonLabel="Wybierz osobę z drzewa"
+                        buttonClassName={styles.btnSecondary}
+                        onSelect={person => {
+                          const lbl = `${person.givenName ?? ''} ${person.surname ?? ''}`.trim();
+                          setEditParticipants(prev => [
+                            ...prev,
+                            {
+                              personId: person.id,
+                              roleCode: partRoleCode,
+                              displayLabel: `${lbl} (${ROLE_LABELS[partRoleCode] ?? partRoleCode})`,
+                            },
+                          ]);
+                        }}
+                      />
                     </div>
 
                     <div className={styles.formField}>
@@ -1225,32 +1202,6 @@ export default function EventDetailsPage() {
                     </div>
                   </div>
 
-                  {partPersonResults.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                      {partPersonResults.map(p => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            const lbl = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
-                            setEditParticipants(prev => [
-                              ...prev,
-                              {
-                                personId: p.id,
-                                roleCode: partRoleCode,
-                                displayLabel: `${lbl} (${ROLE_LABELS[partRoleCode] ?? partRoleCode})`,
-                              },
-                            ]);
-                            setPartPersonResults([]);
-                            setPartPersonQuery('');
-                          }}
-                          className={styles.btnSecondary}
-                        >
-                          + Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   {editParticipants.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
@@ -1306,9 +1257,6 @@ export default function EventDetailsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="confirm-delete-event-modal"
-          onClick={() => {
-            setShowDeleteConfirm(false);
-          }}
         >
           <div
             className={styles.smallModalDialog}

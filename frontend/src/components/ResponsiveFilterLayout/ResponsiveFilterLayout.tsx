@@ -67,7 +67,6 @@ export default function ResponsiveFilterLayout({
           className={styles.backdrop}
           type="button"
           aria-label="Zamknij panel"
-          onClick={() => setOpenSheet(null)}
         />
       )}
       <aside

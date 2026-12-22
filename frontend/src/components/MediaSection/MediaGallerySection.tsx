@@ -1,7 +1,7 @@
 import { useState, useEffect, useId, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { mediaApi } from '../../api/mediaApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../PersonPickerModal/PersonPickerModal';
 import { extractAllClientFileMetadata } from '../../utils/clientMetadataExtractor';
 import GalleryBrowserModal from './GalleryBrowserModal';
 import MediaItemLightboxModal, { getMediaPersonLabels } from './MediaItemLightboxModal';
@@ -261,14 +261,10 @@ export default function MediaGallerySection({
   const [bulkLinkRoleType, setBulkLinkRoleType] = useState<'DEPICTED' | 'RELATED' | 'AUTHOR'>(
     'DEPICTED'
   );
-  const [bulkLinkPersonQuery, setBulkLinkPersonQuery] = useState<string>('');
-  const [bulkLinkPersonResults, setBulkLinkPersonResults] = useState<PersonListItemDto[]>([]);
   const [bulkLinkTextInput, setBulkLinkTextInput] = useState<string>('');
   const [bulkLinkTextSex, setBulkLinkTextSex] = useState<PersonSex>('UNKNOWN');
 
   const [activeRowSearchIdx, setActiveRowSearchIdx] = useState<number | null>(null);
-  const [rowPersonQuery, setRowPersonQuery] = useState<string>('');
-  const [rowPersonResults, setRowPersonResults] = useState<PersonListItemDto[]>([]);
   const [rowLinkRoleType, setRowLinkRoleType] = useState<'DEPICTED' | 'RELATED' | 'AUTHOR'>(
     'DEPICTED'
   );
@@ -823,33 +819,29 @@ export default function MediaGallerySection({
     );
   };
 
-  const handleSearchPersonForBulk = async () => {
-    if (bulkLinkPersonQuery.trim() === '') return;
-    try {
-      const res = await biographyApi.listPeople({
-        search: bulkLinkPersonQuery.trim(),
-        page: 0,
-        size: 8,
-      });
-      setBulkLinkPersonResults(res.content);
-    } catch {
-      setBulkLinkPersonResults([]);
-    }
-  };
-
-  const handleSearchPersonForRow = async (idx: number) => {
-    if (rowPersonQuery.trim() === '') return;
-    try {
-      const res = await biographyApi.listPeople({
-        search: rowPersonQuery.trim(),
-        page: 0,
-        size: 8,
-      });
-      setActiveRowSearchIdx(idx);
-      setRowPersonResults(res.content);
-    } catch {
-      setRowPersonResults([]);
-    }
+  const handleAddPersonToRow = (
+    idx: number,
+    person: PersonListItemDto,
+    rowSetter: React.Dispatch<React.SetStateAction<FileDraftRow[]>>
+  ) => {
+    const fullName = `${person.givenName ?? ''} ${person.surname ?? ''}`.trim();
+    rowSetter(prev =>
+      prev.map((item, i) =>
+        i === idx
+          ? {
+              ...item,
+              personLinks: [
+                ...item.personLinks,
+                {
+                  personId: person.id,
+                  linkType: rowLinkRoleType,
+                  displayLabel: `${roleBadge(rowLinkRoleType)}: ${fullName}`,
+                },
+              ],
+            }
+          : item
+      )
+    );
   };
 
   const handleMoveColOrder = (
@@ -2151,27 +2143,12 @@ export default function MediaGallerySection({
                 </div>
                 <div className={styles.formField}>
                   <span className={styles.label}>Dodaj osobę z drzewa</span>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <input
-                      type="text"
-                      placeholder="Szukaj w drzewie..."
-                      value={activeRowSearchIdx === idx ? rowPersonQuery : ''}
-                      onChange={e => {
-                        setActiveRowSearchIdx(idx);
-                        setRowPersonQuery(e.target.value);
-                      }}
-                      className={styles.input}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleSearchPersonForRow(idx);
-                      }}
-                      className={styles.btnSecondary}
-                    >
-                      Szukaj
-                    </button>
-                  </div>
+                  <PersonPickerModal
+                    title="Dodaj osobę do multimediów"
+                    buttonLabel="Wybierz osobę z drzewa"
+                    buttonClassName={styles.btnSecondary}
+                    onSelect={person => handleAddPersonToRow(idx, person, listSetter)}
+                  />
                 </div>
                 <div className={styles.formField}>
                   <span className={styles.label}>Lub wpisz osobę tekstowo</span>
@@ -2231,41 +2208,6 @@ export default function MediaGallerySection({
                 </div>
               </div>
 
-              {activeRowSearchIdx === idx && rowPersonResults.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  {rowPersonResults.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        const fullName = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
-                        listSetter(prev =>
-                          prev.map((item, i) =>
-                            i === idx
-                              ? {
-                                  ...item,
-                                  personLinks: [
-                                    ...item.personLinks,
-                                    {
-                                      personId: p.id,
-                                      linkType: rowLinkRoleType,
-                                      displayLabel: `${roleBadge(rowLinkRoleType)}: ${fullName}`,
-                                    },
-                                  ],
-                                }
-                              : item
-                          )
-                        );
-                        setRowPersonResults([]);
-                        setRowPersonQuery('');
-                      }}
-                      className={styles.btnSecondary}
-                    >
-                      + Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {st.personLinks.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -3318,24 +3260,22 @@ export default function MediaGallerySection({
                 </div>
                 <div className={styles.formField}>
                   <span className={styles.label}>Dodaj osobę z drzewa</span>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <input
-                      type="text"
-                      placeholder="Szukaj w drzewie..."
-                      value={bulkLinkPersonQuery}
-                      onChange={e => {
-                        setBulkLinkPersonQuery(e.target.value);
-                      }}
-                      className={styles.input}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSearchPersonForBulk()}
-                      className={styles.btnSecondary}
-                    >
-                      Szukaj
-                    </button>
-                  </div>
+                  <PersonPickerModal
+                    title="Dodaj osobę do wybranych multimediów"
+                    buttonLabel="Wybierz osobę z drzewa"
+                    buttonClassName={styles.btnSecondary}
+                    onSelect={person => {
+                      const fullName = `${person.givenName ?? ''} ${person.surname ?? ''}`.trim();
+                      setBulkPersonLinks(prev => [
+                        ...prev,
+                        {
+                          personId: person.id,
+                          linkType: bulkLinkRoleType,
+                          displayLabel: `${bulkLinkRoleType}: ${fullName}`,
+                        },
+                      ]);
+                    }}
+                  />
                 </div>
                 <div className={styles.formField}>
                   <span className={styles.label}>Lub wpisz osobę tekstowo</span>
@@ -3385,32 +3325,6 @@ export default function MediaGallerySection({
                 </div>
               </div>
 
-              {bulkLinkPersonResults.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                  {bulkLinkPersonResults.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        const fullName = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
-                        setBulkPersonLinks(prev => [
-                          ...prev,
-                          {
-                            personId: p.id,
-                            linkType: bulkLinkRoleType,
-                            displayLabel: `${bulkLinkRoleType}: ${fullName}`,
-                          },
-                        ]);
-                        setBulkLinkPersonResults([]);
-                        setBulkLinkPersonQuery('');
-                      }}
-                      className={styles.btnSecondary}
-                    >
-                      + Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {bulkPersonLinks.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -3630,9 +3544,6 @@ export default function MediaGallerySection({
       {isAdmin && showUpload && (
         <div
           className={styles.modalBackdrop}
-          onClick={() => {
-            closeUploadModal();
-          }}
         >
           <div
             className={styles.modalDialog}
@@ -3765,9 +3676,6 @@ export default function MediaGallerySection({
       {isAdmin && isBulkEditMode && effectiveItems.length > 0 && (
         <div
           className={styles.modalBackdrop}
-          onClick={() => {
-            closeBulkEditModal();
-          }}
         >
           <div
             className={styles.modalDialog}
@@ -3879,9 +3787,6 @@ export default function MediaGallerySection({
         <div
           className={styles.modalBackdrop}
           style={{ zIndex: 1550 }}
-          onClick={() => {
-            setShowBulkDeleteConfirm(false);
-          }}
         >
           <div
             className={styles.smallConfirmModal}
@@ -3926,9 +3831,6 @@ export default function MediaGallerySection({
         <div
           className={styles.modalBackdrop}
           style={{ zIndex: 1550 }}
-          onClick={() => {
-            setShowBulkUnlinkConfirm(false);
-          }}
         >
           <div
             className={styles.smallConfirmModal}
@@ -4011,9 +3913,6 @@ export default function MediaGallerySection({
         <div
           className={styles.fullscreenOverlay}
           style={{ zIndex: 1500 }}
-          onClick={() => {
-            setPreviewModalItem(null);
-          }}
         >
           <div
             className={styles.fullscreenTopBar}

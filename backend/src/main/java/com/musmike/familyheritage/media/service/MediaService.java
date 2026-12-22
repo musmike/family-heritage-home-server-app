@@ -33,6 +33,7 @@ import com.musmike.familyheritage.media.dto.SaveMediaCollectionRequestDto;
 import com.musmike.familyheritage.media.dto.SaveMediaPersonLinkRequestDto;
 import com.musmike.familyheritage.media.dto.SubEventMediaGroupDto;
 import com.musmike.familyheritage.media.dto.UpdateMediaItemRequestDto;
+import com.musmike.familyheritage.media.dto.UpdateMediaVersionRequestDto;
 import com.musmike.familyheritage.media.model.MediaCollection;
 import com.musmike.familyheritage.media.model.MediaCollectionLink;
 import com.musmike.familyheritage.media.model.MediaItem;
@@ -1281,6 +1282,43 @@ public class MediaService {
             storageService.saveStreamAndThumbnail(verRelPath, item.getId(), verStream, generateMainThumb, null);
         }
 
+        return toDto(item, true, loadUserCodeTranslations());
+    }
+
+    @Transactional
+    public MediaItemDto updateMediaVersion(
+            Long mediaId,
+            Long versionId,
+            UpdateMediaVersionRequestDto request
+    ) {
+        MediaItem item = mediaItemRepository.findById(mediaId)
+                .orElseThrow(() -> new IllegalArgumentException("Media item not found: " + mediaId));
+        MediaVersion targetVer = item.getVersions().stream()
+                .filter(version -> version.getId().equals(versionId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Version not found: " + versionId));
+
+        MediaVersionType nextType = targetVer.getVersionType();
+        if (request != null && request.getVersionType() != null && !request.getVersionType().isBlank()) {
+            try {
+                nextType = MediaVersionType.valueOf(request.getVersionType().trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Nieprawidłowy typ wersji pliku.");
+            }
+        }
+        if (Boolean.TRUE.equals(targetVer.getIsMain()) && nextType == MediaVersionType.REVERSE) {
+            throw new IllegalArgumentException("Główna wersja pliku nie może być oznaczona jako rewers.");
+        }
+
+        String label = request != null ? request.getVersionLabel() : null;
+        label = label == null || label.isBlank() ? nextType.getDefaultLabel() : label.trim();
+        if (label.length() > 150) {
+            throw new IllegalArgumentException("Etykieta wersji może mieć maksymalnie 150 znaków.");
+        }
+
+        targetVer.setVersionType(nextType);
+        targetVer.setVersionLabel(label);
+        mediaItemRepository.saveAndFlush(item);
         return toDto(item, true, loadUserCodeTranslations());
     }
 

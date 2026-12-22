@@ -4,8 +4,8 @@ import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import AncestorTree from '../../components/AncestorTree/AncestorTree';
 import Loader from '../../components/Loader/Loader';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import styles from '../Biographies/Biographies.module.css';
-import type { PersonListItemDto } from '../../types/biography';
 
 export default function FamilyTreePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -21,8 +21,6 @@ export default function FamilyTreePage() {
   const [defaultProbandId, setDefaultProbandId] = useState<number | null>(null);
   const [previousProbands, setPreviousProbands] = useState<number[]>([]);
 
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [searchResults, setSearchResults] = useState<PersonListItemDto[]>([]);
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(probandId === null);
 
   useEffect(() => {
@@ -53,22 +51,12 @@ export default function FamilyTreePage() {
     setDefaultProbandId(saved.id);
   };
 
-  const handleSearchProband = async () => {
-    const page = await biographyApi.listPeople({
-      search: searchQuery,
-      page: 0,
-      size: 8,
-    });
-    setSearchResults(page.content);
-  };
-
   const handleSelectNewProband = (newId: number) => {
     if (probandId !== null && probandId !== newId) {
       setPreviousProbands(prev => [...prev, probandId]);
     }
     setProbandId(newId);
     setSearchParams({ personId: String(newId) });
-    setSearchResults([]);
   };
 
   const handleGoBackProband = () => {
@@ -124,46 +112,13 @@ export default function FamilyTreePage() {
           <label htmlFor="tree-proband-search" className={styles.filterLabel}>
             Zmień osobę centralną (probanta)
           </label>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <input
-              id="tree-proband-search"
-              type="text"
-              placeholder="Wpisz imię lub nazwisko..."
-              value={searchQuery}
-              onChange={e => {
-                setSearchQuery(e.target.value);
-              }}
-              className={styles.textInput}
-              style={{ flex: 1, minWidth: '180px' }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                void handleSearchProband();
-              }}
-              className={styles.btnSecondary}
-            >
-              Szukaj
-            </button>
-          </div>
+          <PersonPickerModal
+            title="Wybierz osobę centralną drzewa"
+            buttonLabel="Wybierz osobę centralną"
+            buttonClassName={styles.btnSecondary}
+            onSelect={person => handleSelectNewProband(person.id)}
+          />
         </div>
-
-        {searchResults.length > 0 && (
-          <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-            {searchResults.map(p => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  handleSelectNewProband(p.id);
-                }}
-                className={styles.btnSecondary}
-              >
-                🎯 {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-              </button>
-            ))}
-          </div>
-        )}
       </section>
 
       <section className={styles.wikiSection}>

@@ -3,6 +3,8 @@ spring:
     activate:
       on-profile: dev
 app:
+  media:
+    root-path: /media
   jwt:
     secret: ${APP_JWT_SECRET}
   cors:

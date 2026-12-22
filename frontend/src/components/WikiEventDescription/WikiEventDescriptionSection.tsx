@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../PersonPickerModal/PersonPickerModal';
 import { eventTimelineApi } from '../../api/eventTimelineApi';
 import { mediaApi } from '../../api/mediaApi';
 import styles from '../WikiBiography/WikiBiographySection.module.css';
@@ -298,8 +298,6 @@ export default function WikiEventDescriptionSection({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [showLinkPicker, setShowLinkPicker] = useState<boolean>(false);
-  const [personSearchQuery, setPersonSearchQuery] = useState<string>('');
-  const [personSearchResults, setPersonSearchResults] = useState<PersonListItemDto[]>([]);
   const [customLinkLabel, setCustomLinkLabel] = useState<string>('');
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -409,25 +407,10 @@ export default function WikiEventDescriptionSection({
     if (el && el.selectionStart !== el.selectionEnd) {
       const sel = draftText.slice(el.selectionStart, el.selectionEnd).trim();
       setCustomLinkLabel(sel);
-      setPersonSearchQuery(sel);
     } else {
       setCustomLinkLabel('');
     }
     setShowLinkPicker(prev => !prev);
-  };
-
-  const handleSearchPersonForLink = async () => {
-    try {
-      const page = await biographyApi.listPeople({
-        search: personSearchQuery,
-        includeArchived: true,
-        page: 0,
-        size: 6,
-      });
-      setPersonSearchResults(page.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
   };
 
   const handleInsertPersonLink = (p: PersonListItemDto) => {
@@ -446,8 +429,6 @@ export default function WikiEventDescriptionSection({
     }
 
     setShowLinkPicker(false);
-    setPersonSearchResults([]);
-    setPersonSearchQuery('');
     setCustomLinkLabel('');
   };
 
@@ -626,43 +607,13 @@ export default function WikiEventDescriptionSection({
               }}
               className={styles.textInput}
             />
-            <input
-              type="text"
-              placeholder="Szukaj osoby w bazie..."
-              value={personSearchQuery}
-              onChange={e => {
-                setPersonSearchQuery(e.target.value);
-              }}
-              className={styles.textInput}
+            <PersonPickerModal
+              title="Wstaw link do osoby"
+              buttonLabel="Wybierz osobę z bazy"
+              buttonClassName={styles.btnSecondary}
+              onSelect={handleInsertPersonLink}
             />
-            <button
-              type="button"
-              onClick={() => {
-                void handleSearchPersonForLink();
-              }}
-              className={styles.btnSecondary}
-            >
-              Szukaj
-            </button>
           </div>
-
-          {personSearchResults.length > 0 && (
-            <div className={styles.linkPickerRow}>
-              {personSearchResults.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    handleInsertPersonLink(p);
-                  }}
-                  className={styles.toolBtn}
-                >
-                  + Wstaw link: {p.givenName} {p.surname} ({p.birthYear ?? '?'}
-                  {p.lifeState === 'DECEASED' ? `–${p.deathYear ?? '?'}` : ''})
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       )}
 

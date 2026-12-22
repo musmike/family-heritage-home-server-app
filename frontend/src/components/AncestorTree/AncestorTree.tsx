@@ -369,9 +369,6 @@ export default function AncestorTree({
         <div
           className={styles.modalOverlay}
           data-testid="tree-person-modal"
-          onClick={() => {
-            setSelectedModalNode(null);
-          }}
         >
           <div
             className={styles.modalCard}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import axios from 'axios';
 import { mediaApi } from '../../api/mediaApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../PersonPickerModal/PersonPickerModal';
 import InteractiveAvatarCropper from '../PersonAvatar/InteractiveAvatarCropper';
 import styles from './MediaGallerySection.module.css';
 import type {
@@ -11,7 +11,7 @@ import type {
   MediaType,
   SaveMediaPersonLinkRequestDto,
 } from '../../types/media';
-import type { PersonListItemDto, PersonSex } from '../../types/biography';
+import type { PersonSex } from '../../types/biography';
 
 interface MediaItemLightboxModalProps {
   items: MediaItemDto[];
@@ -245,6 +245,9 @@ export default function MediaItemLightboxModal({
       totalBytes: number;
       percent: number;
   } | null>(null);
+  const [editingVersionId, setEditingVersionId] = useState<number | null>(null);
+  const [editVersionTypeInput, setEditVersionTypeInput] = useState<string>('RESTORED');
+  const [editVersionLabelInput, setEditVersionLabelInput] = useState<string>('');
 
   const [isEditingItem, setIsEditingItem] = useState<boolean>(false);
   const [editFileName, setEditFileName] = useState<string>('');
@@ -283,8 +286,6 @@ export default function MediaItemLightboxModal({
     (SaveMediaPersonLinkRequestDto & { displayLabel: string })[]
   >([]);
   const [linkRoleType, setLinkRoleType] = useState<'DEPICTED' | 'RELATED' | 'AUTHOR'>('DEPICTED');
-  const [linkPersonQuery, setLinkPersonQuery] = useState<string>('');
-  const [linkPersonResults, setLinkPersonResults] = useState<PersonListItemDto[]>([]);
   const [linkTextInput, setLinkTextInput] = useState<string>('');
   const [linkTextSex, setLinkTextSex] = useState<PersonSex>('UNKNOWN');
 
@@ -384,6 +385,7 @@ export default function MediaItemLightboxModal({
     setIsEditingItem(false);
     setShowCropper(false);
     setShowVersionUpload(false);
+    setEditingVersionId(null);
     setErrorMessage(null);
     setSwipeOffsetX(0);
     setCarouselAnimTarget(0);
@@ -534,20 +536,6 @@ export default function MediaItemLightboxModal({
     }
   };
 
-  const handleSearchPersonForLink = async () => {
-    try {
-      const page = await biographyApi.listPeople({
-        search: linkPersonQuery,
-        includeArchived: true,
-        page: 0,
-        size: 6,
-      });
-      setLinkPersonResults(page.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
-  };
-
   const handleStartEditMode = async () => {
     setIsEditingItem(true);
     try {
@@ -555,6 +543,46 @@ export default function MediaItemLightboxModal({
       setAvailableCollections(cols);
     } catch {
       // Ignore collection fetch error
+    }
+  };
+
+  const handleOpenVersionUpload = () => {
+    setVersionFile(null);
+    setVersionLabelInput('');
+    setVersionTypeInput('RESTORED');
+    setVersionSetAsMain(true);
+    setErrorMessage(null);
+    setShowVersionUpload(true);
+  };
+
+  const handleOpenVersionEdit = (version: NonNullable<MediaItemDto['versions']>[number]) => {
+    setEditingVersionId(version.id);
+    setEditVersionTypeInput(version.versionType);
+    setEditVersionLabelInput(version.versionLabel);
+    setErrorMessage(null);
+  };
+
+  const handleSaveVersionEdit = async () => {
+    if (editingVersionId === null) return;
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const updated = await mediaApi.updateMediaVersion(activeItem.id, editingVersionId, {
+        versionType: editVersionTypeInput,
+        versionLabel: editVersionLabelInput,
+      });
+      setLiveUpdatedItem(updated);
+      setSelectedVersionId(editingVersionId);
+      setEditingVersionId(null);
+      await onMediaUpdated();
+    } catch (error: unknown) {
+      if (axios.isAxiosError<{ message?: string }>(error) && error.response?.data.message) {
+        setErrorMessage(error.response.data.message);
+      } else {
+        setErrorMessage('Nie udało się zmienić typu wersji.');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -785,7 +813,6 @@ export default function MediaItemLightboxModal({
     <div
       className={styles.fullscreenOverlay}
       data-testid="media-lightbox-modal"
-      onClick={onClose}
     >
       <div
         className={styles.fullscreenTopBar}
@@ -1109,7 +1136,29 @@ export default function MediaItemLightboxModal({
           )}
 
           {isEditingItem ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div
+              className={styles.modalBackdrop}
+              style={{ zIndex: 1400 }}
+            >
+              <div className={styles.modalDialog} onClick={event => event.stopPropagation()}>
+                <header className={styles.modalHeader}>
+                  <div>
+                    <h2 style={{ margin: 0 }}>Edytuj dane multimediów</h2>
+                    <span style={{ color: '#64748b', fontSize: '0.84rem' }}>{activeItem.fileName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={isSubmitting}
+                    aria-label="Zamknij edycję danych"
+                    onClick={() => setIsEditingItem(false)}
+                  >
+                    ✕
+                  </button>
+                </header>
+                <div className={styles.modalBody}>
+                  {errorMessage && <div role="alert" style={{ color: '#dc2626', fontWeight: 600 }}>{errorMessage}</div>}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div className={styles.formGrid}>
                 <div className={styles.formField}>
                   <label htmlFor="edit-media-filename" className={styles.label}>
@@ -1761,26 +1810,22 @@ export default function MediaItemLightboxModal({
 
                   <div className={styles.formField}>
                     <span className={styles.label}>Dodaj osobę z drzewa</span>
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      <input
-                        type="text"
-                        placeholder="Szukaj w drzewie..."
-                        value={linkPersonQuery}
-                        onChange={e => {
-                          setLinkPersonQuery(e.target.value);
-                        }}
-                        className={styles.input}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void handleSearchPersonForLink();
-                        }}
-                        className={styles.btnSecondary}
-                      >
-                        Szukaj
-                      </button>
-                    </div>
+                    <PersonPickerModal
+                      title="Dodaj osobę do multimediów"
+                      buttonLabel="Wybierz osobę z drzewa"
+                      buttonClassName={styles.btnSecondary}
+                      onSelect={person => {
+                        const fullName = `${person.givenName ?? ''} ${person.surname ?? ''}`.trim();
+                        setEditPersonLinks(prev => [
+                          ...prev,
+                          {
+                            personId: person.id,
+                            linkType: linkRoleType,
+                            displayLabel: `${roleBadgeForType(linkRoleType)}: ${fullName}`,
+                          },
+                        ]);
+                      }}
+                    />
                   </div>
 
                   <div className={styles.formField}>
@@ -1831,32 +1876,6 @@ export default function MediaItemLightboxModal({
                   </div>
                 </div>
 
-                {linkPersonResults.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                    {linkPersonResults.map(p => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          const fullName = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
-                          setEditPersonLinks(prev => [
-                            ...prev,
-                            {
-                              personId: p.id,
-                              linkType: linkRoleType,
-                              displayLabel: `${roleBadgeForType(linkRoleType)}: ${fullName}`,
-                            },
-                          ]);
-                          setLinkPersonResults([]);
-                          setLinkPersonQuery('');
-                        }}
-                        className={styles.btnSecondary}
-                      >
-                        + Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                      </button>
-                    ))}
-                  </div>
-                )}
 
                 {editPersonLinks.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -1885,6 +1904,27 @@ export default function MediaItemLightboxModal({
                     ))}
                   </div>
                 )}
+                  </div>
+                </div>
+                </div>
+                <footer className={styles.modalFooter}>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => void handleSaveItemEdit()}
+                    className={styles.btnPrimary}
+                  >
+                    Zapisz zmiany
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => setIsEditingItem(false)}
+                    className={styles.btnSecondary}
+                  >
+                    Anuluj
+                  </button>
+                </footer>
               </div>
             </div>
           ) : (
@@ -1956,17 +1996,37 @@ export default function MediaItemLightboxModal({
 
           {isAdmin && showVersionUpload && (
             <div
-              style={{
-                backgroundColor: '#f8fafc',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                padding: '0.85rem',
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'flex-end',
-                gap: '0.65rem',
-              }}
+              className={styles.modalBackdrop}
+              style={{ zIndex: 1400 }}
             >
+              <div className={styles.modalDialog} onClick={event => event.stopPropagation()}>
+                <header className={styles.modalHeader}>
+                  <div>
+                    <h2 style={{ margin: 0 }}>
+                      {activeItem.mediaType === 'IMAGE' ? 'Dodaj wersję lub rewers' : 'Dodaj wersję pliku'}
+                    </h2>
+                    <span style={{ color: '#64748b', fontSize: '0.84rem' }}>{activeItem.fileName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={isSubmitting}
+                    aria-label="Zamknij dodawanie wersji"
+                    onClick={() => setShowVersionUpload(false)}
+                  >
+                    ✕
+                  </button>
+                </header>
+                <div className={styles.modalBody}>
+                  {errorMessage && <div role="alert" style={{ color: '#dc2626', fontWeight: 600 }}>{errorMessage}</div>}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'flex-end',
+                      gap: '0.65rem',
+                    }}
+                  >
               <div className={styles.formField} style={{ flex: '1 1 200px' }}>
                 <span className={styles.label}>
                   {activeItem.mediaType === 'IMAGE'
@@ -2069,6 +2129,9 @@ export default function MediaItemLightboxModal({
                   </div>
                 </div>
               )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -2105,7 +2168,7 @@ export default function MediaItemLightboxModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setShowVersionUpload(prev => !prev);
+                      handleOpenVersionUpload();
                     }}
                     className={styles.btnSecondary}
                   >
@@ -2137,6 +2200,15 @@ export default function MediaItemLightboxModal({
                         🗑️ Usuń tę wersję
                       </button>
                     </>
+                  )}
+                  {activeSelectedVersion && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenVersionEdit(activeSelectedVersion)}
+                      className={styles.btnSecondary}
+                    >
+                      ✏️ Edytuj typ wersji
+                    </button>
                   )}
                   {context === 'PERSON' &&
                     personId !== undefined &&
@@ -2189,31 +2261,84 @@ export default function MediaItemLightboxModal({
                     🗑️ Usuń całkowicie
                   </button>
                 </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      void handleSaveItemEdit();
-                    }}
-                    className={styles.btnPrimary}
-                  >
-                    Zapisz zmiany
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditingItem(false);
-                    }}
-                    className={styles.btnSecondary}
-                  >
-                    Anuluj
-                  </button>
-                </>
-              )}
+              ) : null}
             </div>
           )}
+        </div>
+      )}
+
+      {isAdmin && editingVersionId !== null && (
+        <div
+          className={styles.modalBackdrop}
+          style={{ zIndex: 1450 }}
+        >
+          <div className={styles.modalDialog} onClick={event => event.stopPropagation()}>
+            <header className={styles.modalHeader}>
+              <div>
+                <h2 style={{ margin: 0 }}>Edytuj typ wersji</h2>
+                <span style={{ color: '#64748b', fontSize: '0.84rem' }}>{activeItem.fileName}</span>
+              </div>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                disabled={isSubmitting}
+                aria-label="Zamknij edycję wersji"
+                onClick={() => setEditingVersionId(null)}
+              >
+                ✕
+              </button>
+            </header>
+            <div className={styles.modalBody}>
+              {errorMessage && <div role="alert" style={{ color: '#dc2626', fontWeight: 600 }}>{errorMessage}</div>}
+              <div className={styles.formField}>
+                <label htmlFor="edit-media-version-type" className={styles.label}>Typ wersji / strony</label>
+                <select
+                  id="edit-media-version-type"
+                  value={editVersionTypeInput}
+                  onChange={event => setEditVersionTypeInput(event.target.value)}
+                  className={styles.input}
+                >
+                  {versionOptions
+                    .filter(option => {
+                      const version = activeVersions.find(item => item.id === editingVersionId);
+                      return !(version?.main && option.value === 'REVERSE');
+                    })
+                    .map(option => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                </select>
+              </div>
+              <div className={styles.formField}>
+                <label htmlFor="edit-media-version-label" className={styles.label}>Etykieta wersji</label>
+                <input
+                  id="edit-media-version-label"
+                  type="text"
+                  maxLength={150}
+                  value={editVersionLabelInput}
+                  onChange={event => setEditVersionLabelInput(event.target.value)}
+                  className={styles.input}
+                />
+              </div>
+            </div>
+            <footer className={styles.modalFooter}>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleSaveVersionEdit()}
+                className={styles.btnPrimary}
+              >
+                Zapisz zmiany
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setEditingVersionId(null)}
+                className={styles.btnSecondary}
+              >
+                Anuluj
+              </button>
+            </footer>
+          </div>
         </div>
       )}
 
@@ -2221,10 +2346,6 @@ export default function MediaItemLightboxModal({
         <div
           className={styles.modalBackdrop}
           style={{ zIndex: 1450 }}
-          onClick={e => {
-            e.stopPropagation();
-            setShowUnlinkConfirm(false);
-          }}
         >
           <div
             className={styles.smallConfirmModal}
@@ -2306,10 +2427,6 @@ export default function MediaItemLightboxModal({
         <div
           className={styles.modalBackdrop}
           style={{ zIndex: 1450 }}
-          onClick={e => {
-            e.stopPropagation();
-            setShowDeleteFileConfirm(false);
-          }}
         >
           <div
             className={styles.smallConfirmModal}
@@ -2353,10 +2470,6 @@ export default function MediaItemLightboxModal({
         <div
           className={styles.modalBackdrop}
           style={{ zIndex: 1450 }}
-          onClick={e => {
-            e.stopPropagation();
-            setVersionIdToDelete(null);
-          }}
         >
           <div
             className={styles.smallConfirmModal}

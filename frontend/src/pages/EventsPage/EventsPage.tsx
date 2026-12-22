@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, use } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { eventTimelineApi } from '../../api/eventTimelineApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../../components/PersonPickerModal/PersonPickerModal';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
 import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
@@ -192,8 +192,6 @@ export default function EventsPage() {
     (SaveEventParticipantRequestDto & { displayLabel: string })[]
   >([]);
   const [partRoleCode, setPartRoleCode] = useState<string>('PRINCIPAL');
-  const [partPersonQuery, setPartPersonQuery] = useState<string>('');
-  const [partPersonResults, setPartPersonResults] = useState<PersonListItemDto[]>([]);
   const [partTextInput, setPartTextInput] = useState<string>('');
   const [partTextSex, setPartTextSex] = useState<PersonSex>('UNKNOWN');
 
@@ -396,20 +394,6 @@ export default function EventsPage() {
     });
   };
 
-  const handleSearchPersonForEvent = async () => {
-    try {
-      const res = await biographyApi.listPeople({
-        search: partPersonQuery,
-        includeArchived: true,
-        page: 0,
-        size: 6,
-      });
-      setPartPersonResults(res.content);
-    } catch {
-      setErrorMessage('Nie udało się wyszukać osób.');
-    }
-  };
-
   const handleAddDbPersonParticipant = (p: PersonListItemDto) => {
     const label = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
     setFormParticipants(prev => [
@@ -420,8 +404,6 @@ export default function EventsPage() {
         displayLabel: `${label} (${ROLE_LABELS[partRoleCode] ?? partRoleCode})`,
       },
     ]);
-    setPartPersonResults([]);
-    setPartPersonQuery('');
   };
 
   const handleAddTextParticipant = () => {
@@ -853,9 +835,6 @@ export default function EventsPage() {
         <div
           className={styles.modalBackdrop}
           data-testid="create-event-form-section"
-          onClick={() => {
-            setShowCreateForm(false);
-          }}
         >
           <div
             className={styles.largeModalDialog}
@@ -1312,26 +1291,12 @@ export default function EventsPage() {
 
                     <div className={styles.formField}>
                       <span className={styles.filterLabel}>Dodaj osobę z drzewa</span>
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <input
-                          type="text"
-                          placeholder="Szukaj w drzewie..."
-                          value={partPersonQuery}
-                          onChange={e => {
-                            setPartPersonQuery(e.target.value);
-                          }}
-                          className={styles.textInput}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleSearchPersonForEvent();
-                          }}
-                          className={styles.btnSecondary}
-                        >
-                          Szukaj
-                        </button>
-                      </div>
+                      <PersonPickerModal
+                        title="Dodaj uczestnika wydarzenia"
+                        buttonLabel="Wybierz osobę z drzewa"
+                        buttonClassName={styles.btnSecondary}
+                        onSelect={handleAddDbPersonParticipant}
+                      />
                     </div>
 
                     <div className={styles.formField}>
@@ -1371,22 +1336,6 @@ export default function EventsPage() {
                     </div>
                   </div>
 
-                  {partPersonResults.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                      {partPersonResults.map(p => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            handleAddDbPersonParticipant(p);
-                          }}
-                          className={styles.btnSecondary}
-                        >
-                          + Wybierz: {p.givenName} {p.surname} ({p.birthYear ?? '?'})
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   {formParticipants.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>

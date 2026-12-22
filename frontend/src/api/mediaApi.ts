@@ -444,6 +444,18 @@ export const mediaApi = {
     return response.data;
   },
 
+  updateMediaVersion: async (
+    mediaId: number,
+    versionId: number,
+    payload: { versionType: string; versionLabel?: string }
+  ): Promise<MediaItemDto> => {
+    const response = await api.put<MediaItemDto>(
+      `/media/${String(mediaId)}/versions/${String(versionId)}`,
+      payload
+    );
+    return response.data;
+  },
+
   deleteMediaVersion: async (
     mediaId: number,
     versionId: number

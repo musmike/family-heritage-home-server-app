@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { mediaApi } from '../../api/mediaApi';
-import { biographyApi } from '../../api/biographyApi';
+import PersonPickerModal from '../PersonPickerModal/PersonPickerModal';
 import { Pagination } from '../Pagination/Pagination';
 import Loader from '../Loader/Loader';
 import styles from './MediaGallerySection.module.css';
@@ -87,8 +87,6 @@ export default function GalleryBrowserModal({
   // Multi-person filter
   const [selectedPersons, setSelectedPersons] = useState<{ id: number; name: string }[]>([]);
   const [matchAllPersons, setMatchAllPersons] = useState<boolean>(true);
-  const [personQuery, setPersonQuery] = useState<string>('');
-  const [personResults, setPersonResults] = useState<PersonListItemDto[]>([]);
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -143,29 +141,12 @@ export default function GalleryBrowserModal({
     void fetchItems();
   }, [isOpen, search, mediaType, viewMode, selectedPersons, matchAllPersons, sortBy, page, allowedMediaTypes]);
 
-  const handleSearchPersonFilter = async () => {
-    if (personQuery.trim() === '') return;
-    try {
-      const res = await biographyApi.listPeople({
-        search: personQuery.trim(),
-        includeArchived: true,
-        page: 0,
-        size: 8,
-      });
-      setPersonResults(res.content);
-    } catch {
-      setPersonResults([]);
-    }
-  };
-
   const handleAddPersonToFilter = (p: PersonListItemDto) => {
     const fullName = `${p.givenName ?? ''} ${p.surname ?? ''}`.trim();
     if (!selectedPersons.some(sp => sp.id === p.id)) {
       setSelectedPersons(prev => [...prev, { id: p.id, name: fullName }]);
       setPage(0);
     }
-    setPersonResults([]);
-    setPersonQuery('');
   };
 
   const toggleSelectMedia = (id: number) => {
@@ -968,7 +949,6 @@ export default function GalleryBrowserModal({
     <div
       className={styles.modalBackdrop}
       data-testid="link-existing-media-modal"
-      onClick={onClose}
     >
       <div
         className={styles.modalDialog}
@@ -1098,25 +1078,12 @@ export default function GalleryBrowserModal({
               }}
             >
               <span className={styles.label}>Filtruj według osób:</span>
-              <input
-                type="text"
-                placeholder="Wpisz imię lub nazwisko..."
-                value={personQuery}
-                onChange={e => {
-                  setPersonQuery(e.target.value);
-                }}
-                className={styles.input}
-                style={{ maxWidth: '200px', height: '32px' }}
+              <PersonPickerModal
+                title="Dodaj osobę do filtra galerii"
+                buttonLabel="Wybierz osobę"
+                buttonClassName={styles.btnSecondary}
+                onSelect={handleAddPersonToFilter}
               />
-              <button
-                type="button"
-                onClick={() => {
-                  void handleSearchPersonFilter();
-                }}
-                className={styles.btnSecondary}
-              >
-                Szukaj osoby
-              </button>
               {selectedPersons.length > 1 && (
                 <label
                   style={{
@@ -1158,18 +1125,6 @@ export default function GalleryBrowserModal({
                     ✕
                   </button>
                 </span>
-              ))}
-              {personResults.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    handleAddPersonToFilter(p);
-                  }}
-                  className={styles.btnSecondary}
-                >
-                  + Wybierz: {p.givenName} {p.surname}
-                </button>
               ))}
             </div>
           </div>

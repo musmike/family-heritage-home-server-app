@@ -4,6 +4,8 @@ import { biographyApi } from '../../api/biographyApi';
 import Loader from '../../components/Loader/Loader';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
 import { Pagination } from '../../components/Pagination/Pagination';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import styles from './Biographies.module.css';
 import type { BiographyPageDto, PersonListItemDto, PersonSex } from '../../types/biography';
 
@@ -89,7 +91,7 @@ export default function BiographiesListPage() {
   };
 
   return (
-    <div className={styles.pageWrapper}>
+    <div className={styles.pageWrapper} style={{ maxWidth: '1440px', width: '100%' }}>
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>Osoby</h1>
@@ -99,8 +101,7 @@ export default function BiographiesListPage() {
         </div>
       </div>
 
-      {/* Filters & Search Bar */}
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filterField}>
           <label htmlFor="bio-search-input" className={styles.filterLabel}>
             Wyszukaj osobę lub miejsce
@@ -160,30 +161,6 @@ export default function BiographiesListPage() {
           </select>
         </div>
 
-        <div className={styles.filterField}>
-          <label htmlFor="bio-sort-select" className={styles.filterLabel}>
-            Sortowanie
-          </label>
-          <select
-            id="bio-sort-select"
-            data-testid="bio-sort-select"
-            value={sortBy}
-            onChange={e => {
-              setSortBy(e.target.value);
-              setPage(0);
-            }}
-            className={styles.selectInput}
-          >
-            <option value="SURNAME_ASC">Nazwisko (A–Z)</option>
-            <option value="SURNAME_DESC">Nazwisko (Z–A)</option>
-            <option value="GIVEN_NAME_ASC">Imię (A–Z)</option>
-            <option value="BIRTH_DATE_ASC">Rok urodzenia (od najstarszych)</option>
-            <option value="BIRTH_DATE_DESC">Rok urodzenia (od najmłodszych)</option>
-            <option value="DEATH_DATE_ASC">Rok śmierci (rosnąco)</option>
-            <option value="DEATH_DATE_DESC">Rok śmierci (malejąco)</option>
-          </select>
-        </div>
-
         <label className={styles.checkboxLabel}>
           <input
             type="checkbox"
@@ -196,7 +173,46 @@ export default function BiographiesListPage() {
           />
           <span>Pokaż zarchiwizowane</span>
         </label>
-      </section>
+      </section>}
+      sort={<div className={styles.filterField}>
+        <label htmlFor="bio-sort-select" className={styles.filterLabel}>Sortowanie</label>
+        <select
+          id="bio-sort-select"
+          data-testid="bio-sort-select"
+          value={sortBy}
+          onChange={e => {
+            setSortBy(e.target.value);
+            setPage(0);
+          }}
+          className={styles.selectInput}
+        >
+          <option value="SURNAME_ASC">Nazwisko (A–Z)</option>
+          <option value="SURNAME_DESC">Nazwisko (Z–A)</option>
+          <option value="GIVEN_NAME_ASC">Imię (A–Z)</option>
+          <option value="BIRTH_DATE_ASC">Rok urodzenia (od najstarszych)</option>
+          <option value="BIRTH_DATE_DESC">Rok urodzenia (od najmłodszych)</option>
+          <option value="DEATH_DATE_ASC">Rok śmierci (rosnąco)</option>
+          <option value="DEATH_DATE_DESC">Rok śmierci (malejąco)</option>
+        </select>
+      </div>}
+      mobileSort={<SortChoiceList
+        value={sortBy}
+        onChange={value => {
+          setSortBy(value);
+          setPage(0);
+        }}
+        options={[
+          { value: 'SURNAME_ASC', label: 'Nazwisko (A–Z)' },
+          { value: 'SURNAME_DESC', label: 'Nazwisko (Z–A)' },
+          { value: 'GIVEN_NAME_ASC', label: 'Imię (A–Z)' },
+          { value: 'BIRTH_DATE_ASC', label: 'Rok urodzenia (od najstarszych)' },
+          { value: 'BIRTH_DATE_DESC', label: 'Rok urodzenia (od najmłodszych)' },
+          { value: 'DEATH_DATE_ASC', label: 'Rok śmierci (rosnąco)' },
+          { value: 'DEATH_DATE_DESC', label: 'Rok śmierci (malejąco)' },
+        ]}
+      />}
+      pagination={pageData ? <Pagination compact currentPage={page} totalPages={pageData.totalPages} onPageChange={setPage} /> : null}
+      >
 
       {errorMessage && (
         <div role="alert" className={styles.AlertError}>
@@ -288,6 +304,7 @@ export default function BiographiesListPage() {
           />
         </>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

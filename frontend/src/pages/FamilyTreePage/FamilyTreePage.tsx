@@ -119,7 +119,6 @@ export default function FamilyTreePage() {
         )}
       </div>
 
-      {/* Proband Search Selector */}
       <section className={styles.filterCard}>
         <div className={styles.filterField}>
           <label htmlFor="tree-proband-search" className={styles.filterLabel}>

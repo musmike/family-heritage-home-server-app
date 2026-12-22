@@ -5,6 +5,8 @@ import { eventTimelineApi } from '../../api/eventTimelineApi';
 import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import styles from './EventsPage.module.css';
 import type {
   EventsTimelinePageDto,
@@ -799,7 +801,7 @@ export default function EventsPage() {
     <div className={styles.pageWrapper}>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.pageTitle}>Wydarzenia (kronika rodzinna)</h1>
+          <h1 className={styles.pageTitle}>Wydarzenia</h1>
           <p className={styles.pageSubtitle}>
             Rozwiń interesującą Cię dekadę i rok, a następnie kliknij w wydarzenie, aby zobaczyć jego pełne szczegóły, uczestników oraz zdjęcia.
           </p>
@@ -1439,7 +1441,7 @@ export default function EventsPage() {
         </div>
       )}
 
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filterTopRow}>
           <div className={styles.filterField}>
             <label htmlFor="events-search-input" className={styles.filterLabel}>
@@ -1475,24 +1477,6 @@ export default function EventsPage() {
               </span>
               <span>{isTypesDropdownOpen ? '▴' : '▾'}</span>
             </button>
-          </div>
-
-          <div className={styles.filterField}>
-            <label htmlFor="events-sort-select" className={styles.filterLabel}>
-              Kolejność dekad i lat
-            </label>
-            <select
-              id="events-sort-select"
-              data-testid="events-sort-select"
-              value={sortOrder}
-              onChange={e => {
-                setSortOrder(e.target.value);
-              }}
-              className={styles.selectInput}
-            >
-              <option value="DESC">Od najnowszych dekad</option>
-              <option value="ASC">Od najstarszych (chronologicznie)</option>
-            </select>
           </div>
 
           <div className={styles.filterField} style={{ flex: '0 1 auto' }}>
@@ -1716,7 +1700,29 @@ export default function EventsPage() {
             </div>
           </div>
         )}
-      </section>
+      </section>}
+      sort={<div className={styles.filterField}>
+        <label htmlFor="events-sort-select" className={styles.filterLabel}>Kolejność dekad i lat</label>
+        <select
+          id="events-sort-select"
+          data-testid="events-sort-select"
+          value={sortOrder}
+          onChange={e => setSortOrder(e.target.value)}
+          className={styles.selectInput}
+        >
+          <option value="DESC">Od najnowszych dekad</option>
+          <option value="ASC">Od najstarszych (chronologicznie)</option>
+        </select>
+      </div>}
+      mobileSort={<SortChoiceList
+        value={sortOrder}
+        onChange={setSortOrder}
+        options={[
+          { value: 'DESC', label: 'Od najnowszych dekad' },
+          { value: 'ASC', label: 'Od najstarszych (chronologicznie)' },
+        ]}
+      />}
+      >
 
       {isLoading ? (
         <Loader size={42} />
@@ -1861,6 +1867,7 @@ export default function EventsPage() {
           )}
         </div>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

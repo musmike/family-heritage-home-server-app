@@ -4,6 +4,8 @@ import { dashboardApi } from '../../api/dashboardApi';
 import Loader from '../../components/Loader/Loader';
 import { Pagination } from '../../components/Pagination/Pagination';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import styles from './AnniversariesPage.module.css';
 import type { AnniversaryItemDto, AnniversariesPageDto } from '../../types/dashboard';
 
@@ -133,8 +135,7 @@ export default function AnniversariesPage() {
         </div>
       </div>
 
-      {/* Filters & Sorting Bar */}
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filterField}>
           <label htmlFor="ann-search-input" className={styles.filterLabel}>
             Wyszukaj
@@ -239,30 +240,6 @@ export default function AnniversariesPage() {
           </select>
         </div>
 
-        <div className={styles.filterField}>
-          <label htmlFor="ann-sort-select" className={styles.filterLabel}>
-            Sortowanie
-          </label>
-          <select
-            id="ann-sort-select"
-            data-testid="ann-sort-select"
-            value={sortBy}
-            onChange={e => {
-              setSortBy(e.target.value);
-              setPage(0);
-            }}
-            className={styles.selectInput}
-          >
-            <option value="PAST">Minione (od najnowszych)</option>
-            <option value="UPCOMING">Od najbliższych w kalendarzu</option>
-            <option value="CALENDAR_ASC">Chronologicznie (styczeń – grudzień)</option>
-            <option value="CALENDAR_DESC">Chronologicznie (grudzień – styczeń)</option>
-            <option value="YEARS_DESC">Kolejna rocznica (od najstarszych)</option>
-            <option value="YEARS_ASC">Kolejna rocznica (od najmłodszych)</option>
-            <option value="SURNAME_ASC">Nazwisko uczestnika (A–Z)</option>
-          </select>
-        </div>
-
         <label className={styles.checkboxLabel}>
           <input
             type="checkbox"
@@ -275,7 +252,46 @@ export default function AnniversariesPage() {
           />
           <span>Pokaż zarchiwizowane osoby</span>
         </label>
-      </section>
+      </section>}
+      sort={<div className={styles.filterField}>
+        <label htmlFor="ann-sort-select" className={styles.filterLabel}>Sortowanie</label>
+        <select
+          id="ann-sort-select"
+          data-testid="ann-sort-select"
+          value={sortBy}
+          onChange={e => {
+            setSortBy(e.target.value);
+            setPage(0);
+          }}
+          className={styles.selectInput}
+        >
+          <option value="PAST">Minione (od najnowszych)</option>
+          <option value="UPCOMING">Od najbliższych w kalendarzu</option>
+          <option value="CALENDAR_ASC">Chronologicznie (styczeń – grudzień)</option>
+          <option value="CALENDAR_DESC">Chronologicznie (grudzień – styczeń)</option>
+          <option value="YEARS_DESC">Kolejna rocznica (od najstarszych)</option>
+          <option value="YEARS_ASC">Kolejna rocznica (od najmłodszych)</option>
+          <option value="SURNAME_ASC">Nazwisko uczestnika (A–Z)</option>
+        </select>
+      </div>}
+      mobileSort={<SortChoiceList
+        value={sortBy}
+        onChange={value => {
+          setSortBy(value);
+          setPage(0);
+        }}
+        options={[
+          { value: 'PAST', label: 'Minione (od najnowszych)' },
+          { value: 'UPCOMING', label: 'Od najbliższych w kalendarzu' },
+          { value: 'CALENDAR_ASC', label: 'Chronologicznie (styczeń – grudzień)' },
+          { value: 'CALENDAR_DESC', label: 'Chronologicznie (grudzień – styczeń)' },
+          { value: 'YEARS_DESC', label: 'Kolejna rocznica (od najstarszych)' },
+          { value: 'YEARS_ASC', label: 'Kolejna rocznica (od najmłodszych)' },
+          { value: 'SURNAME_ASC', label: 'Nazwisko uczestnika (A–Z)' },
+        ]}
+      />}
+      pagination={pageData ? <Pagination compact currentPage={page} totalPages={pageData.totalPages} onPageChange={setPage} /> : null}
+      >
 
       {errorMessage && (
         <div role="alert" className={styles.AlertError}>
@@ -368,6 +384,7 @@ export default function AnniversariesPage() {
           />
         </>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

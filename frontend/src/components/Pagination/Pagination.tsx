@@ -8,6 +8,7 @@ export interface PaginationProps {
   elementsLabel?: string;
   onPageChange: (page: number) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
 type PageItem = number | 'ellipsis-left' | 'ellipsis-right';
@@ -19,6 +20,7 @@ export const Pagination: React.FC<PaginationProps> = ({
   elementsLabel,
   onPageChange,
   disabled = false,
+  compact = false,
 }) => {
   if (totalPages <= 1 && totalElements === undefined) {
     return null;
@@ -59,8 +61,11 @@ export const Pagination: React.FC<PaginationProps> = ({
   const pageItems = generatePageItems();
 
   return (
-    <div className={styles.paginationBar} data-testid="pagination-bar">
-      {elementsLabel && totalElements !== undefined && (
+    <div
+      className={`${styles.paginationBar} ${compact ? styles.paginationCompact : ''}`}
+      data-testid={compact ? 'pagination-top-bar' : 'pagination-bar'}
+    >
+      {!compact && elementsLabel && totalElements !== undefined && (
         <span className={styles.pageSubtitle} data-testid="pagination-subtitle">
           {elementsLabel}: <strong>{totalElements}</strong> (strona{' '}
           {totalPages === 0 ? 0 : currentPage + 1} z {totalPages})
@@ -71,7 +76,7 @@ export const Pagination: React.FC<PaginationProps> = ({
         <div className={styles.controlsGroup}>
           <button
             type="button"
-            data-testid="pagination-prev"
+            data-testid={compact ? 'pagination-top-prev' : 'pagination-prev'}
             disabled={disabled || currentPage <= 0}
             onClick={() => {
               onPageChange(currentPage - 1);
@@ -102,7 +107,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               <button
                 key={item}
                 type="button"
-                data-testid={`pagination-page-${String(pageNum)}`}
+                data-testid={`${compact ? 'pagination-top-page' : 'pagination-page'}-${String(pageNum)}`}
                 disabled={disabled}
                 onClick={() => {
                   if (!isActive) {
@@ -120,7 +125,7 @@ export const Pagination: React.FC<PaginationProps> = ({
 
           <button
             type="button"
-            data-testid="pagination-next"
+            data-testid={compact ? 'pagination-top-next' : 'pagination-next'}
             disabled={disabled || currentPage + 1 >= totalPages}
             onClick={() => {
               onPageChange(currentPage + 1);

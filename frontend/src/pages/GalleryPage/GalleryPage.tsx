@@ -5,6 +5,8 @@ import { mediaApi } from '../../api/mediaApi';
 import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import { Pagination } from '../../components/Pagination/Pagination';
 import MediaGallerySection from '../../components/MediaSection/MediaGallerySection';
 import GalleryBrowserModal from '../../components/MediaSection/GalleryBrowserModal';
@@ -2509,7 +2511,7 @@ export default function GalleryPage() {
       )}
 
       {/* 5 Main Thematic Views & Filters Bar */}
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filtersRow}>
           <div className={styles.filterField}>
             <label htmlFor="gal-category-select" className={styles.filterLabel}>
@@ -2578,25 +2580,6 @@ export default function GalleryPage() {
             </select>
           </div>
 
-          {viewMode === 'ALL' && (
-            <div className={styles.filterField}>
-              <label htmlFor="gal-sort-select" className={styles.filterLabel}>
-                Kolejność dodania do aplikacji
-              </label>
-              <select
-                id="gal-sort-select"
-                value={sortBy}
-                onChange={e => {
-                  setSortBy(e.target.value);
-                  setPage(0);
-                }}
-                className={styles.selectInput}
-              >
-                <option value="NEWEST_UPLOAD">Od ostatnio dodanych</option>
-                <option value="OLDEST_UPLOAD">Od najwcześniej dodanych</option>
-              </select>
-            </div>
-          )}
         </div>
 
         <div className={styles.personFilterRow}>
@@ -2669,7 +2652,35 @@ export default function GalleryPage() {
             </button>
           ))}
         </div>
-      </section>
+      </section>}
+      sort={viewMode === 'ALL' ? <div className={styles.filterField}>
+        <label htmlFor="gal-sort-select" className={styles.filterLabel}>Kolejność dodania do aplikacji</label>
+        <select
+          id="gal-sort-select"
+          value={sortBy}
+          onChange={e => {
+            setSortBy(e.target.value);
+            setPage(0);
+          }}
+          className={styles.selectInput}
+        >
+          <option value="NEWEST_UPLOAD">Od ostatnio dodanych</option>
+          <option value="OLDEST_UPLOAD">Od najwcześniej dodanych</option>
+        </select>
+      </div> : null}
+      mobileSort={viewMode === 'ALL' ? <SortChoiceList
+        value={sortBy}
+        onChange={value => {
+          setSortBy(value);
+          setPage(0);
+        }}
+        options={[
+          { value: 'NEWEST_UPLOAD', label: 'Od ostatnio dodanych' },
+          { value: 'OLDEST_UPLOAD', label: 'Od najwcześniej dodanych' },
+        ]}
+      /> : null}
+      pagination={viewMode === 'ALL' && pageData ? <Pagination compact currentPage={page} totalPages={pageData.totalPages} onPageChange={setPage} /> : null}
+      >
 
       {errorMessage && (
         <div role="alert" style={{ color: '#dc2626', fontWeight: 600 }}>
@@ -2815,6 +2826,7 @@ export default function GalleryPage() {
           </div>
         </div>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

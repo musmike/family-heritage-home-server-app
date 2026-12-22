@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { activityApi } from '../../api/activityApi';
 import Loader from '../../components/Loader/Loader';
 import { Pagination } from '../../components/Pagination/Pagination';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import styles from './ActivitiesPage.module.css';
 import type { ActivityLogPageDto } from '../../types/activity';
 
@@ -116,8 +118,7 @@ export default function ActivitiesPage() {
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filterField}>
           <label htmlFor="act-search-input" className={styles.filterLabel}>
             Wyszukaj
@@ -256,24 +257,35 @@ export default function ActivitiesPage() {
           </div>
         </div>
 
-        <div className={styles.filterField}>
-          <label htmlFor="act-sort-select" className={styles.filterLabel}>
-            Sortowanie
-          </label>
-          <select
-            id="act-sort-select"
-            value={sortOrder}
-            onChange={e => {
-              setSortOrder(e.target.value);
-              setPage(0);
-            }}
-            className={styles.selectInput}
-          >
-            <option value="DESC">Od najnowszych</option>
-            <option value="ASC">Od najstarszych</option>
-          </select>
-        </div>
-      </section>
+      </section>}
+      sort={<div className={styles.filterField}>
+        <label htmlFor="act-sort-select" className={styles.filterLabel}>Sortowanie</label>
+        <select
+          id="act-sort-select"
+          value={sortOrder}
+          onChange={e => {
+            setSortOrder(e.target.value);
+            setPage(0);
+          }}
+          className={styles.selectInput}
+        >
+          <option value="DESC">Od najnowszych</option>
+          <option value="ASC">Od najstarszych</option>
+        </select>
+      </div>}
+      mobileSort={<SortChoiceList
+        value={sortOrder}
+        onChange={value => {
+          setSortOrder(value);
+          setPage(0);
+        }}
+        options={[
+          { value: 'DESC', label: 'Od najnowszych' },
+          { value: 'ASC', label: 'Od najstarszych' },
+        ]}
+      />}
+      pagination={pageData ? <Pagination compact currentPage={page} totalPages={pageData.totalPages} onPageChange={setPage} /> : null}
+      >
 
       {errorMessage && (
         <div role="alert" className={styles.AlertError}>
@@ -339,6 +351,7 @@ export default function ActivitiesPage() {
           />
         </>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

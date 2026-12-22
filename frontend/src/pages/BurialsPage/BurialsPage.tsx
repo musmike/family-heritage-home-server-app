@@ -4,6 +4,8 @@ import { burialApi } from '../../api/burialApi';
 import { biographyApi } from '../../api/biographyApi';
 import { AuthContext } from '../../context/AuthContext';
 import Loader from '../../components/Loader/Loader';
+import ResponsiveFilterLayout from '../../components/ResponsiveFilterLayout/ResponsiveFilterLayout';
+import SortChoiceList from '../../components/ResponsiveFilterLayout/SortChoiceList';
 import PersonAvatar from '../../components/PersonAvatar/PersonAvatar';
 import styles from './BurialsPage.module.css';
 import { mediaApi } from '../../api/mediaApi';
@@ -1182,8 +1184,7 @@ export default function BurialsPage() {
         </section>
       )}
 
-      {/* Filters & Sorting Bar */}
-      <section className={styles.filterCard}>
+      <ResponsiveFilterLayout isReady={!isLoading} filters={<section className={styles.filterCard}>
         <div className={styles.filterField}>
           <label htmlFor="burial-search-input" className={styles.filterLabel}>
             Wyszukaj
@@ -1221,28 +1222,6 @@ export default function BurialsPage() {
           </select>
         </div>
 
-        <div className={styles.filterField}>
-          <label htmlFor="burial-sort-select" className={styles.filterLabel}>
-            Sortowanie
-          </label>
-          <select
-            id="burial-sort-select"
-            data-testid="burial-sort-select"
-            value={sortBy}
-            onChange={e => {
-              setSortBy(e.target.value);
-            }}
-            className={styles.selectInput}
-          >
-            <option value="SURNAME_ASC">Nazwisko (A–Z)</option>
-            <option value="SURNAME_DESC">Nazwisko (Z–A)</option>
-            <option value="DEATH_DATE_ASC">Data śmierci (od najstarszych)</option>
-            <option value="DEATH_DATE_DESC">Data śmierci (od najnowszych)</option>
-            <option value="BURIAL_DATE_ASC">Data pochówku (od najstarszych)</option>
-            <option value="BURIAL_DATE_DESC">Data pochówku (od najnowszych)</option>
-          </select>
-        </div>
-
         <label className={styles.checkboxLabel}>
           <input
             type="checkbox"
@@ -1266,7 +1245,37 @@ export default function BurialsPage() {
           />
           <span>Pokaż zarchiwizowane osoby</span>
         </label>
-      </section>
+      </section>}
+      sort={<div className={styles.filterField}>
+        <label htmlFor="burial-sort-select" className={styles.filterLabel}>Sortowanie</label>
+        <select
+          id="burial-sort-select"
+          data-testid="burial-sort-select"
+          value={sortBy}
+          onChange={e => setSortBy(e.target.value)}
+          className={styles.selectInput}
+        >
+          <option value="SURNAME_ASC">Nazwisko (A–Z)</option>
+          <option value="SURNAME_DESC">Nazwisko (Z–A)</option>
+          <option value="DEATH_DATE_ASC">Data śmierci (od najstarszych)</option>
+          <option value="DEATH_DATE_DESC">Data śmierci (od najnowszych)</option>
+          <option value="BURIAL_DATE_ASC">Data pochówku (od najstarszych)</option>
+          <option value="BURIAL_DATE_DESC">Data pochówku (od najnowszych)</option>
+        </select>
+      </div>}
+      mobileSort={<SortChoiceList
+        value={sortBy}
+        onChange={setSortBy}
+        options={[
+          { value: 'SURNAME_ASC', label: 'Nazwisko (A–Z)' },
+          { value: 'SURNAME_DESC', label: 'Nazwisko (Z–A)' },
+          { value: 'DEATH_DATE_ASC', label: 'Data śmierci (od najstarszych)' },
+          { value: 'DEATH_DATE_DESC', label: 'Data śmierci (od najnowszych)' },
+          { value: 'BURIAL_DATE_ASC', label: 'Data pochówku (od najstarszych)' },
+          { value: 'BURIAL_DATE_DESC', label: 'Data pochówku (od najnowszych)' },
+        ]}
+      />}
+      >
 
       {errorMessage && (
         <div role="alert" className={styles.AlertError}>
@@ -1491,6 +1500,7 @@ export default function BurialsPage() {
           )}
         </div>
       )}
+      </ResponsiveFilterLayout>
     </div>
   );
 }

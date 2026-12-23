@@ -1,9 +1,22 @@
-import { useState, useEffect, useId, useRef } from 'react';
+import {
+  useCallback,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type TouchEvent as ReactTouchEvent,
+} from 'react';
 import axios from 'axios';
+import { createPortal } from 'react-dom';
 import { mediaApi } from '../../api/mediaApi';
+import { biographyApi } from '../../api/biographyApi';
+import PersonDetailsModal from '../PersonDetailsModal';
 import PersonPickerModal from '../PersonPickerModal/PersonPickerModal';
 import InteractiveAvatarCropper from '../PersonAvatar/InteractiveAvatarCropper';
 import styles from './MediaGallerySection.module.css';
+import { useZoomPan } from './useZoomPan';
 import type {
   MediaCollectionDto,
   MediaItemDto,
@@ -11,7 +24,7 @@ import type {
   MediaType,
   SaveMediaPersonLinkRequestDto,
 } from '../../types/media';
-import type { PersonSex } from '../../types/biography';
+import type { PersonBiographyDto, PersonSex } from '../../types/biography';
 
 interface MediaItemLightboxModalProps {
   items: MediaItemDto[];
@@ -104,6 +117,25 @@ const getVersionTypeOptions = (mediaType: MediaType): { value: string; label: st
   ];
 };
 
+interface FaceTagDraft {
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hasRectangle: boolean;
+  personId: number | null;
+  personName: string | null;
+  personText?: string | null;
+  personSex?: PersonSex | null;
+}
+
+interface FaceTagManualPersonDraft {
+  key: string;
+  name: string;
+  sex: PersonSex;
+}
+
 const getPolishWeekdayLabel = (y: string, m: string, d: string): string | null => {
   const yNum = Number(y);
   const mNum = Number(m);
@@ -149,6 +181,20 @@ export default function MediaItemLightboxModal({
   const versionFileInputId = useId();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const zoomTargetRef = useRef<HTMLDivElement | null>(null);
+  const viewerImageRef = useRef<HTMLImageElement | null>(null);
+  const [viewportSize, setViewportSize] = useState({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  const [viewerStageSize, setViewerStageSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const updateViewportSize = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', updateViewportSize);
+    return () => window.removeEventListener('resize', updateViewportSize);
+  }, []);
 
   const rawActiveItem =
     activeIndex !== null && activeIndex >= 0 && activeIndex < items.length
@@ -164,6 +210,11 @@ export default function MediaItemLightboxModal({
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [lightboxImageSize, setLightboxImageSize] = useState<{
+    src: string;
+    width: number;
+    height: number;
+  } | null>(null);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [isPinching, setIsPinching] = useState<boolean>(false);
   const [swipeTouchStart, setSwipeTouchStart] = useState<{ x: number; y: number } | null>(null);
@@ -232,6 +283,7 @@ export default function MediaItemLightboxModal({
   const [carouselAnimTarget, setCarouselAnimTarget] = useState<-1 | 0 | 1>(0);
 
   const [showDetailsDrawer, setShowDetailsDrawer] = useState<boolean>(false);
+  const [showFaceTagOverlay, setShowFaceTagOverlay] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -248,6 +300,83 @@ export default function MediaItemLightboxModal({
   const [editingVersionId, setEditingVersionId] = useState<number | null>(null);
   const [editVersionTypeInput, setEditVersionTypeInput] = useState<string>('RESTORED');
   const [editVersionLabelInput, setEditVersionLabelInput] = useState<string>('');
+  const [isEditingFaceTags, setIsEditingFaceTags] = useState<boolean>(false);
+  const [faceTags, setFaceTags] = useState<FaceTagDraft[]>([]);
+  const [faceTagManualPersonDraft, setFaceTagManualPersonDraft] = useState<FaceTagManualPersonDraft | null>(null);
+  const [faceTagError, setFaceTagError] = useState<string | null>(null);
+  const [faceTagNotice, setFaceTagNotice] = useState<string | null>(null);
+  const [faceTagSaving, setFaceTagSaving] = useState<boolean>(false);
+  const [isDrawingFaceTag, setIsDrawingFaceTag] = useState<boolean>(false);
+  const [faceTagDrawTargetKey, setFaceTagDrawTargetKey] = useState<string | null>(null);
+  const [faceTagImageDimensions, setFaceTagImageDimensions] = useState<{
+    src: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [draftFaceTag, setDraftFaceTag] = useState<
+    Omit<FaceTagDraft, 'key' | 'personId' | 'personName' | 'hasRectangle' | 'personText' | 'personSex'> | null
+  >(null);
+  const faceTagStageRef = useRef<HTMLDivElement | null>(null);
+  const faceTagViewportRef = useRef<HTMLDivElement | null>(null);
+  const [isFaceTagPinching, setIsFaceTagPinching] = useState(false);
+  const [isFaceTagPanning, setIsFaceTagPanning] = useState(false);
+  const [selectedPersonId, setSelectedPersonId] = useState<number | null>(null);
+  const [selectedPersonDetails, setSelectedPersonDetails] = useState<PersonBiographyDto | null>(null);
+  const [isLoadingSelectedPerson, setIsLoadingSelectedPerson] = useState<boolean>(false);
+  const [selectedPersonError, setSelectedPersonError] = useState<string | null>(null);
+  const selectedPersonRequestRef = useRef(0);
+  const faceTagDragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const faceTagPanStartRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
+  const faceTagSuppressClickRef = useRef(false);
+  const faceTagRectDragRef = useRef<{
+    key: string;
+    mode: 'move' | 'resize';
+    startClientX: number;
+    startClientY: number;
+    stageWidth: number;
+    stageHeight: number;
+    rect: FaceTagDraft;
+    moved: boolean;
+  } | null>(null);
+  const faceTagPinchRef = useRef<{
+    distance: number;
+    zoom: number;
+    pan: { x: number; y: number };
+    midX: number;
+    midY: number;
+  } | null>(null);
+
+  const activeSelectedVersion =
+    activeItem && selectedVersionId !== null
+      ? activeItem.versions?.find(version => version.id === selectedVersionId) ?? null
+      : null;
+  const faceTagImageUrl = activeItem
+    ? activeSelectedVersion
+      ? mediaApi.getVersionFileUrl(activeItem.id, activeSelectedVersion.id)
+      : mediaApi.getFileUrl(activeItem.id)
+    : '';
+  const faceTagImageDimensionsAreCurrent =
+    faceTagImageDimensions?.src === faceTagImageUrl &&
+    faceTagImageDimensions.width > 0 &&
+    faceTagImageDimensions.height > 0;
+  const maxFaceTagWidth = Math.min(viewportSize.width * 0.78, 900);
+  const faceTagBaseWidth = faceTagImageDimensionsAreCurrent
+    ? Math.min(
+      maxFaceTagWidth,
+      viewportSize.height * 0.53 * faceTagImageDimensions.width / faceTagImageDimensions.height
+    )
+    : maxFaceTagWidth;
+  const faceTagBaseHeight = faceTagImageDimensionsAreCurrent
+    ? faceTagBaseWidth * faceTagImageDimensions.height / faceTagImageDimensions.width
+    : null;
+  const faceTagZoomPan = useZoomPan({
+    width: faceTagBaseWidth,
+    height: faceTagBaseHeight ?? viewportSize.height * 0.53,
+  }, MIN_ZOOM, MAX_ZOOM);
+  const setFaceTagViewportRef = useCallback((element: HTMLDivElement | null) => {
+    faceTagViewportRef.current = element;
+    faceTagZoomPan.stageRef(element);
+  }, [faceTagZoomPan.stageRef]);
 
   const [isEditingItem, setIsEditingItem] = useState<boolean>(false);
   const [editFileName, setEditFileName] = useState<string>('');
@@ -353,6 +482,10 @@ export default function MediaItemLightboxModal({
         personText: d.personText,
         personSex: d.sex,
         linkType: 'DEPICTED',
+        faceX: d.faceX,
+        faceY: d.faceY,
+        faceWidth: d.faceWidth,
+        faceHeight: d.faceHeight,
         displayLabel: `${pLabels.depictedBadge}: ${d.displayName}`,
       });
     }
@@ -381,6 +514,7 @@ export default function MediaItemLightboxModal({
     if (!rawActiveItem) return;
     setLiveUpdatedItem(null);
     setSelectedVersionId(null);
+    setShowFaceTagOverlay(true);
     setView(1, { x: 0, y: 0 });
     setIsEditingItem(false);
     setShowCropper(false);
@@ -411,6 +545,86 @@ export default function MediaItemLightboxModal({
 
   const isImageActive = activeItem?.mediaType === 'IMAGE';
   const isViewerOpen = activeItem !== null && activeIndex !== null;
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !isViewerOpen || !isImageActive) return;
+
+    const updateLayout = () => {
+      const currentStage = stageRef.current;
+      const image = viewerImageRef.current;
+      if (currentStage) {
+        const nextStageSize = {
+          width: currentStage.clientWidth,
+          height: currentStage.clientHeight,
+        };
+        setViewerStageSize(current =>
+          current.width === nextStageSize.width && current.height === nextStageSize.height
+            ? current
+            : nextStageSize
+        );
+      }
+      if (!image || !image.complete || image.naturalWidth <= 0) return;
+      const nextImageSize = {
+        src: image.currentSrc || image.src,
+        width: image.clientWidth,
+        height: image.clientHeight,
+      };
+      setLightboxImageSize(current =>
+        current?.src === nextImageSize.src &&
+        current.width === nextImageSize.width &&
+        current.height === nextImageSize.height
+          ? current
+          : nextImageSize
+      );
+    };
+    updateLayout();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateLayout);
+      return () => window.removeEventListener('resize', updateLayout);
+    }
+
+    const observer = new ResizeObserver(updateLayout);
+    observer.observe(stage);
+    if (viewerImageRef.current) observer.observe(viewerImageRef.current);
+    return () => observer.disconnect();
+  }, [
+    activeItem?.id,
+    isImageActive,
+    isViewerOpen,
+    selectedVersionId,
+    showDetailsDrawer,
+    viewportSize.height,
+    viewportSize.width,
+  ]);
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const content = zoomTargetRef.current;
+    if (!stage || !content) return;
+    const maxX = Math.max(0, (content.offsetWidth * zoom - stage.clientWidth) / 2);
+    const maxY = Math.max(0, (content.offsetHeight * zoom - stage.clientHeight) / 2);
+    const nextPan = {
+      x: Math.min(maxX, Math.max(-maxX, pan.x)),
+      y: Math.min(maxY, Math.max(-maxY, pan.y)),
+    };
+    if (nextPan.x !== pan.x || nextPan.y !== pan.y) {
+      viewRef.current = { zoom, pan: nextPan };
+      setPan(nextPan);
+    }
+  }, [
+    lightboxImageSize?.height,
+    lightboxImageSize?.width,
+    pan.x,
+    pan.y,
+    showDetailsDrawer,
+    viewerStageSize.height,
+    viewerStageSize.width,
+    viewportSize.height,
+    viewportSize.width,
+    zoom,
+  ]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -537,6 +751,7 @@ export default function MediaItemLightboxModal({
   };
 
   const handleStartEditMode = async () => {
+    syncSingleEditFields(activeItem);
     setIsEditingItem(true);
     try {
       const cols = await mediaApi.getAllCollections();
@@ -638,6 +853,10 @@ export default function MediaItemLightboxModal({
           personText: l.personText,
           personSex: l.personSex,
           linkType: l.linkType,
+          faceX: l.faceX,
+          faceY: l.faceY,
+          faceWidth: l.faceWidth,
+          faceHeight: l.faceHeight,
         })),
       });
       setLiveUpdatedItem(updated);
@@ -722,10 +941,6 @@ export default function MediaItemLightboxModal({
   };
 
   const activeVersions = activeItem.versions ?? [];
-  const activeSelectedVersion =
-    selectedVersionId !== null
-      ? (activeVersions.find(v => v.id === selectedVersionId) ?? null)
-      : null;
 
   const versionOptions = getVersionTypeOptions(activeItem.mediaType);
   const startWeekday = getPolishWeekdayLabel(editYear, editMonth, editDay);
@@ -737,12 +952,488 @@ export default function MediaItemLightboxModal({
     return personLabels.authorBadge;
   };
 
+  const handleOpenFaceTagEditor = () => {
+    faceTagZoomPan.reset();
+    faceTagPanStartRef.current = null;
+    faceTagPinchRef.current = null;
+    setIsFaceTagPinching(false);
+    setIsFaceTagPanning(false);
+    setFaceTagManualPersonDraft(null);
+    setFaceTags((activeItem.depictedPersons ?? [])
+      .map(person => ({
+        key: `saved-${String(person.linkId ?? Math.random())}`,
+        x: person.faceX ?? 0,
+        y: person.faceY ?? 0,
+        width: person.faceWidth ?? 0,
+        height: person.faceHeight ?? 0,
+        hasRectangle: person.faceX != null && person.faceY != null &&
+          person.faceWidth != null && person.faceHeight != null,
+        personId: person.personId,
+        personName: person.displayName || null,
+        personText: person.personText ?? null,
+        personSex: person.sex,
+      })));
+    setFaceTagError(null);
+    setFaceTagNotice(null);
+    setFaceTagDrawTargetKey(null);
+    setIsEditingFaceTags(true);
+  };
+
+  const handleOpenPersonDetails = async (personId: number) => {
+    const requestId = selectedPersonRequestRef.current + 1;
+    selectedPersonRequestRef.current = requestId;
+    setSelectedPersonId(personId);
+    setSelectedPersonDetails(null);
+    setSelectedPersonError(null);
+    setIsLoadingSelectedPerson(true);
+    try {
+      const details = await biographyApi.getBiography(personId);
+      if (selectedPersonRequestRef.current === requestId) {
+        setSelectedPersonDetails(details);
+      }
+    } catch {
+      if (selectedPersonRequestRef.current === requestId) {
+        setSelectedPersonError('Nie udało się wczytać danych tej osoby.');
+      }
+    } finally {
+      if (selectedPersonRequestRef.current === requestId) {
+        setIsLoadingSelectedPerson(false);
+      }
+    }
+  };
+
+  const closePersonDetails = () => {
+    selectedPersonRequestRef.current += 1;
+    setSelectedPersonId(null);
+    setSelectedPersonDetails(null);
+    setIsLoadingSelectedPerson(false);
+    setSelectedPersonError(null);
+  };
+
+  const handleApplyFaceTags = async () => {
+    setFaceTagError(null);
+    setFaceTagNotice(null);
+    setFaceTagSaving(true);
+    try {
+      const updated = await mediaApi.updateMediaFaceTags(
+        activeItem.id,
+        faceTags.map(tag => ({
+          personId: tag.personId,
+          personText: tag.personText,
+          personSex: tag.personSex,
+          linkType: 'DEPICTED',
+          faceX: tag.hasRectangle ? tag.x : null,
+          faceY: tag.hasRectangle ? tag.y : null,
+          faceWidth: tag.hasRectangle ? tag.width : null,
+          faceHeight: tag.hasRectangle ? tag.height : null,
+        }))
+      );
+      setLiveUpdatedItem(updated);
+      await onMediaUpdated();
+      setIsEditingFaceTags(false);
+    } catch (error: unknown) {
+      if (axios.isAxiosError<{ message?: string }>(error) && error.response?.data.message) {
+        setFaceTagError(error.response.data.message);
+      } else {
+        setFaceTagError('Nie udało się zapisać oznaczeń twarzy. Spróbuj ponownie.');
+      }
+    } finally {
+      setFaceTagSaving(false);
+    }
+  };
+
+  const normalizeFaceRect = (rect: { x: number; y: number; width: number; height: number }) => {
+    const x = Math.max(0, Math.min(1, rect.x));
+    const y = Math.max(0, Math.min(1, rect.y));
+    const width = Math.max(0, Math.min(1 - x, rect.width));
+    const height = Math.max(0, Math.min(1 - y, rect.height));
+    return { x, y, width, height };
+  };
+
+  const handleDetectFaces = async () => {
+    setFaceTagError(null);
+    setFaceTagNotice('Wykrywanie twarzy…');
+    try {
+      const detected = await mediaApi.detectMediaFaces(activeItem.id, activeSelectedVersion?.id);
+      const next = detected.map((face, index) => {
+        const paddingX = face.width * 0.25;
+        const paddingTop = face.height * 0.4;
+        const paddingBottom = face.height * 0.18;
+        const left = Math.max(0, face.x - paddingX);
+        const top = Math.max(0, face.y - paddingTop);
+        const right = Math.min(1, face.x + face.width + paddingX);
+        const bottom = Math.min(1, face.y + face.height + paddingBottom);
+        return {
+          key: `detected-${String(Date.now())}-${String(index)}`,
+          ...normalizeFaceRect({
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+          }),
+          hasRectangle: true,
+          personId: null,
+          personName: null,
+        };
+      });
+      setFaceTagNotice(`Wykryto ${String(next.length)} twarzy. Sprawdź prostokąty i popraw je w razie potrzeby.`);
+      setFaceTags(current => [...current.filter(tag => !tag.hasRectangle), ...next]);
+    } catch {
+      setFaceTagNotice(null);
+      setFaceTagError('Nie udało się wykryć twarzy. Możesz zaznaczyć je ręcznie.');
+    }
+  };
+
+  const facePointFromCoordinates = (clientX: number, clientY: number) => {
+    const bounds = faceTagStageRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) return null;
+    return {
+      x: Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width)),
+      y: Math.max(0, Math.min(1, (clientY - bounds.top) / bounds.height)),
+    };
+  };
+
+  const facePointFromPointer = (event: ReactPointerEvent<HTMLElement>) =>
+    facePointFromCoordinates(event.clientX, event.clientY);
+
+  const updateFaceTagDrafts = (update: (current: FaceTagDraft[]) => FaceTagDraft[]) => {
+    setFaceTags(update);
+    setFaceTagNotice(null);
+    setFaceTagError(null);
+  };
+
+  const updateFaceTagRect = (key: string, rect: FaceTagDraft) => {
+    updateFaceTagDrafts(current => current.map(tag =>
+      tag.key === key
+        ? { ...tag, x: rect.x, y: rect.y, width: rect.width, height: rect.height, hasRectangle: true }
+        : tag
+    ));
+  };
+
+  const handleFaceRectPointerDown = (
+    event: ReactPointerEvent<HTMLElement>,
+    tag: FaceTagDraft,
+    mode: 'move' | 'resize'
+  ) => {
+    event.stopPropagation();
+    faceTagSuppressClickRef.current = false;
+    const point = facePointFromPointer(event);
+    if (!point) return;
+    const bounds = faceTagStageRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    faceTagRectDragRef.current = {
+      key: tag.key,
+      mode,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      stageWidth: bounds.width,
+      stageHeight: bounds.height,
+      rect: tag,
+      moved: false,
+    };
+  };
+
+  const handleFacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') return;
+    if (!isDrawingFaceTag) {
+      if (faceTagZoomPan.view.zoom > 1 && faceTagViewportRef.current) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        faceTagPanStartRef.current = {
+          x: event.clientX,
+          y: event.clientY,
+          pan: { ...faceTagZoomPan.view.pan },
+        };
+        setIsFaceTagPanning(true);
+      }
+      return;
+    }
+    const point = facePointFromPointer(event);
+    if (!point) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    faceTagDragStartRef.current = point;
+    setDraftFaceTag({ x: point.x, y: point.y, width: 0, height: 0 });
+  };
+
+  const handleFacePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rectDrag = faceTagRectDragRef.current;
+    if (rectDrag) {
+      if (
+        Math.abs(event.clientX - rectDrag.startClientX) > 2 ||
+        Math.abs(event.clientY - rectDrag.startClientY) > 2
+      ) {
+        rectDrag.moved = true;
+      }
+      const deltaX = (event.clientX - rectDrag.startClientX) / rectDrag.stageWidth;
+      const deltaY = (event.clientY - rectDrag.startClientY) / rectDrag.stageHeight;
+      const nextRect = rectDrag.mode === 'move'
+        ? {
+          ...rectDrag.rect,
+          x: Math.max(0, Math.min(1 - rectDrag.rect.width, rectDrag.rect.x + deltaX)),
+          y: Math.max(0, Math.min(1 - rectDrag.rect.height, rectDrag.rect.y + deltaY)),
+        }
+        : {
+          ...rectDrag.rect,
+          width: Math.max(0.015, Math.min(1 - rectDrag.rect.x, rectDrag.rect.width + deltaX)),
+          height: Math.max(0.015, Math.min(1 - rectDrag.rect.y, rectDrag.rect.height + deltaY)),
+        };
+      updateFaceTagRect(rectDrag.key, nextRect);
+      return;
+    }
+    const panStart = faceTagPanStartRef.current;
+    if (panStart) {
+      faceTagZoomPan.panTo({
+        x: panStart.pan.x + event.clientX - panStart.x,
+        y: panStart.pan.y + event.clientY - panStart.y,
+      });
+      return;
+    }
+    const point = facePointFromPointer(event);
+    const start = faceTagDragStartRef.current;
+    if (!start || !point) return;
+    setDraftFaceTag({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      width: Math.abs(point.x - start.x),
+      height: Math.abs(point.y - start.y),
+    });
+  };
+
+  const handleFacePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rectDrag = faceTagRectDragRef.current;
+    if (rectDrag) {
+      faceTagSuppressClickRef.current = rectDrag.moved;
+      faceTagRectDragRef.current = null;
+      return;
+    }
+    if (faceTagPanStartRef.current) {
+      faceTagPanStartRef.current = null;
+      setIsFaceTagPanning(false);
+      return;
+    }
+    const start = faceTagDragStartRef.current;
+    const point = facePointFromPointer(event);
+    faceTagDragStartRef.current = null;
+    setDraftFaceTag(null);
+    if (!start || !point) return;
+    const rect = normalizeFaceRect({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      width: Math.abs(point.x - start.x),
+      height: Math.abs(point.y - start.y),
+    });
+    if (rect.width < 0.015 || rect.height < 0.015) return;
+    setIsDrawingFaceTag(false);
+    if (faceTagDrawTargetKey) {
+      updateFaceTagDrafts(current => current.map(tag =>
+        tag.key === faceTagDrawTargetKey ? { ...tag, ...rect, hasRectangle: true } : tag
+      ));
+      setFaceTagDrawTargetKey(null);
+      return;
+    }
+    updateFaceTagDrafts(current => [...current, {
+      key: `manual-${String(Date.now())}`,
+      ...rect,
+      hasRectangle: true,
+      personId: null,
+      personName: null,
+    }]);
+  };
+
+  const handleFaceTagTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (event.touches.length >= 2) {
+      const first = event.touches[0];
+      const second = event.touches[1];
+      const midpoint = {
+        x: (first.clientX + second.clientX) / 2,
+        y: (first.clientY + second.clientY) / 2,
+      };
+      faceTagPinchRef.current = {
+        distance: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY) || 1,
+        zoom: faceTagZoomPan.view.zoom,
+        pan: { ...faceTagZoomPan.view.pan },
+        midX: midpoint.x,
+        midY: midpoint.y,
+      };
+      faceTagDragStartRef.current = null;
+      faceTagPanStartRef.current = null;
+      faceTagRectDragRef.current = null;
+      setIsFaceTagPanning(false);
+      setIsFaceTagPinching(true);
+      setDraftFaceTag(null);
+      return;
+    }
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('button') &&
+      !event.target.closest('[data-face-tag-key]')
+    ) return;
+    if (isDrawingFaceTag) {
+      const point = facePointFromCoordinates(touch.clientX, touch.clientY);
+      if (!point) return;
+      faceTagDragStartRef.current = point;
+      setDraftFaceTag({ x: point.x, y: point.y, width: 0, height: 0 });
+    } else if (event.target instanceof HTMLElement) {
+      const rectElement = event.target.closest<HTMLElement>('[data-face-tag-key]');
+      const tag = faceTags.find(item => item.key === rectElement?.dataset.faceTagKey);
+      if (tag) {
+        const mode = event.target.closest('[data-face-tag-resize]') ? 'resize' : 'move';
+        const point = facePointFromCoordinates(touch.clientX, touch.clientY);
+        const bounds = faceTagStageRef.current?.getBoundingClientRect();
+        if (point && bounds && bounds.width > 0 && bounds.height > 0) {
+          faceTagRectDragRef.current = {
+            key: tag.key,
+            mode,
+            startClientX: touch.clientX,
+            startClientY: touch.clientY,
+            stageWidth: bounds.width,
+            stageHeight: bounds.height,
+            rect: tag,
+            moved: false,
+          };
+        }
+      }
+    }
+    if (
+      !isDrawingFaceTag &&
+      !faceTagRectDragRef.current &&
+      faceTagZoomPan.view.zoom > 1 &&
+      faceTagViewportRef.current
+    ) {
+      faceTagPanStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        pan: { ...faceTagZoomPan.view.pan },
+      };
+      setIsFaceTagPanning(true);
+    }
+  };
+
+  const handleFaceTagTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const pinch = faceTagPinchRef.current;
+    const viewport = faceTagViewportRef.current;
+    if (event.touches.length >= 2 && pinch && viewport) {
+      const first = event.touches[0];
+      const second = event.touches[1];
+      const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinch.zoom * distance / pinch.distance));
+      const midX = (first.clientX + second.clientX) / 2;
+      const midY = (first.clientY + second.clientY) / 2;
+      const bounds = viewport.getBoundingClientRect();
+      const ratio = nextZoom / pinch.zoom;
+      faceTagZoomPan.zoomAt(nextZoom, midX, midY);
+      faceTagZoomPan.panTo({
+        x: midX - (bounds.left + bounds.width / 2) -
+          ratio * (pinch.midX - (bounds.left + bounds.width / 2) - pinch.pan.x),
+        y: midY - (bounds.top + bounds.height / 2) -
+          ratio * (pinch.midY - (bounds.top + bounds.height / 2) - pinch.pan.y),
+      });
+      return;
+    }
+
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const rectDrag = faceTagRectDragRef.current;
+    const point = facePointFromCoordinates(touch.clientX, touch.clientY);
+    if (rectDrag) {
+      if (
+        Math.abs(touch.clientX - rectDrag.startClientX) > 2 ||
+        Math.abs(touch.clientY - rectDrag.startClientY) > 2
+      ) {
+        rectDrag.moved = true;
+      }
+      const deltaX = (touch.clientX - rectDrag.startClientX) / rectDrag.stageWidth;
+      const deltaY = (touch.clientY - rectDrag.startClientY) / rectDrag.stageHeight;
+      const nextRect = rectDrag.mode === 'move'
+        ? {
+          ...rectDrag.rect,
+          x: Math.max(0, Math.min(1 - rectDrag.rect.width, rectDrag.rect.x + deltaX)),
+          y: Math.max(0, Math.min(1 - rectDrag.rect.height, rectDrag.rect.y + deltaY)),
+        }
+        : {
+          ...rectDrag.rect,
+          width: Math.max(Math.min(0.015, 1 - rectDrag.rect.x), Math.min(1 - rectDrag.rect.x, rectDrag.rect.width + deltaX)),
+          height: Math.max(Math.min(0.015, 1 - rectDrag.rect.y), Math.min(1 - rectDrag.rect.y, rectDrag.rect.height + deltaY)),
+        };
+      updateFaceTagRect(rectDrag.key, nextRect);
+      return;
+    }
+    const start = faceTagDragStartRef.current;
+    if (start && point) {
+      setDraftFaceTag({
+        x: Math.min(start.x, point.x),
+        y: Math.min(start.y, point.y),
+        width: Math.abs(point.x - start.x),
+        height: Math.abs(point.y - start.y),
+      });
+    } else if (faceTagPanStartRef.current) {
+      const panStart = faceTagPanStartRef.current;
+      faceTagZoomPan.panTo({
+        x: panStart.pan.x + touch.clientX - panStart.x,
+        y: panStart.pan.y + touch.clientY - panStart.y,
+      });
+    }
+  };
+
+  const handleFaceTagTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (event.touches.length >= 2) return;
+    if (faceTagPinchRef.current) {
+      faceTagPinchRef.current = null;
+      faceTagPanStartRef.current = null;
+      setIsFaceTagPinching(false);
+      setIsFaceTagPanning(false);
+      return;
+    }
+    const rectDrag = faceTagRectDragRef.current;
+    if (rectDrag) {
+      faceTagSuppressClickRef.current = rectDrag.moved;
+      faceTagRectDragRef.current = null;
+      return;
+    }
+    faceTagPanStartRef.current = null;
+    setIsFaceTagPanning(false);
+    const start = faceTagDragStartRef.current;
+    if (!start || event.changedTouches.length === 0) return;
+    const touch = event.changedTouches[0];
+    const point = facePointFromCoordinates(touch.clientX, touch.clientY);
+    faceTagDragStartRef.current = null;
+    setDraftFaceTag(null);
+    if (!point) return;
+    const rect = normalizeFaceRect({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      width: Math.abs(point.x - start.x),
+      height: Math.abs(point.y - start.y),
+    });
+    if (rect.width < 0.015 || rect.height < 0.015) return;
+    setIsDrawingFaceTag(false);
+    if (faceTagDrawTargetKey) {
+      updateFaceTagDrafts(current => current.map(tag =>
+        tag.key === faceTagDrawTargetKey ? { ...tag, ...rect, hasRectangle: true } : tag
+      ));
+      setFaceTagDrawTargetKey(null);
+      return;
+    }
+    updateFaceTagDrafts(current => [...current, {
+      key: `manual-${String(Date.now())}`,
+      ...rect,
+      hasRectangle: true,
+      personId: null,
+      personName: null,
+    }]);
+  };
+
   const prevItem =
     items.length > 1 ? items[(activeIndex - 1 + items.length) % items.length] : null;
   const nextItem =
     items.length > 1 ? items[(activeIndex + 1) % items.length] : null;
 
   const renderSlideMediaContent = (slideItem: MediaItemDto, isCenterActive: boolean) => {
+    const maxMediaWidth = showDetailsDrawer && viewportSize.width > 767 ? '100%' : '94vw';
+    const maxMediaHeight =
+      showDetailsDrawer && viewportSize.width <= 767 ? '52vh' : '92vh';
     const url =
       isCenterActive && activeSelectedVersion
         ? mediaApi.getVersionFileUrl(slideItem.id, activeSelectedVersion.id)
@@ -758,7 +1449,7 @@ export default function MediaItemLightboxModal({
           controls={isCenterActive}
           muted={!isCenterActive}
           preload="metadata"
-          style={{ maxWidth: '94vw', maxHeight: '78vh', objectFit: 'contain' }}
+          style={{ maxWidth: maxMediaWidth, maxHeight: maxMediaHeight, objectFit: 'contain' }}
         />
       );
     }
@@ -796,24 +1487,50 @@ export default function MediaItemLightboxModal({
       );
     }
     return (
-      <img
-        src={url}
-        alt={slideItem.title ?? ''}
-        draggable={false}
-        style={{
-          maxWidth: '94vw',
-          maxHeight: showDetailsDrawer ? '44vh' : '80vh',
-          objectFit: 'contain',
-        }}
-      />
+      <div style={{ position: 'relative', display: 'inline-block', maxWidth: maxMediaWidth }}>
+        <img
+          ref={isCenterActive ? viewerImageRef : undefined}
+          src={url}
+          alt={slideItem.title ?? ''}
+          draggable={false}
+          onLoad={event => {
+            if (isCenterActive) {
+              const image = event.currentTarget;
+              setLightboxImageSize({
+                src: image.currentSrc || image.src,
+                width: image.clientWidth,
+                height: image.clientHeight,
+              });
+            }
+          }}
+          style={{
+            display: 'block',
+            maxWidth: maxMediaWidth,
+            maxHeight: maxMediaHeight,
+            objectFit: 'contain',
+          }}
+        />
+      </div>
     );
   };
+
+  const activeFacesWithRegions = (activeItem.depictedPersons ?? []).filter(
+    face => face.faceX != null && face.faceY != null && face.faceWidth != null && face.faceHeight != null
+  );
+  const canShowFaceLabels =
+    isImageActive &&
+    showFaceTagOverlay &&
+    carouselAnimTarget === 0 &&
+    lightboxImageSize?.src === faceTagImageUrl &&
+    viewerStageSize.width > 0;
 
   return (
     <div
       className={styles.fullscreenOverlay}
       data-testid="media-lightbox-modal"
     >
+      <div className={styles.viewerLayout}>
+        <div className={styles.viewerMain}>
       <div
         className={styles.fullscreenTopBar}
         onClick={e => {
@@ -893,15 +1610,23 @@ export default function MediaItemLightboxModal({
               </button>
             </>
           )}
+          {activeItem.mediaType === 'IMAGE' && activeItem.depictedPersons?.some(face => face.faceWidth != null) && (
+            <button
+              type="button"
+              onClick={() => setShowFaceTagOverlay(value => !value)}
+              className={styles.btnSecondary}
+            >
+              {showFaceTagOverlay ? 'Ukryj zaznaczone twarze' : 'Pokaż zaznaczone twarze'}
+            </button>
+          )}
           <button
             type="button"
             data-testid="toggle-media-details-drawer"
-            onClick={() => {
-              setShowDetailsDrawer(prev => !prev);
-            }}
-            className={styles.btnSecondary}
+            aria-expanded={showDetailsDrawer}
+            onClick={() => setShowDetailsDrawer(prev => !prev)}
+            className={`${styles.btnSecondary} ${styles.detailsToggleButton}`}
           >
-            ℹ️ {showDetailsDrawer ? 'Ukryj szczegóły' : isAdmin ? 'Szczegóły i opcje' : 'Szczegóły'}
+            {showDetailsDrawer ? 'Ukryj szczegóły' : `ℹ️ ${isAdmin ? 'Szczegóły i opcje' : 'Szczegóły'}`}
           </button>
           <button type="button" onClick={onClose} className={styles.btnSecondary}>
             ✕ Zamknij
@@ -909,21 +1634,23 @@ export default function MediaItemLightboxModal({
         </div>
       </div>
 
-      <div
+      <div className={styles.viewerContent}>
+        <div
         ref={stageRef}
         className={styles.viewerStage}
+        data-testid="media-viewer-stage"
         style={{ touchAction: 'none', userSelect: 'none' }}
         onClick={e => {
           e.stopPropagation();
         }}
         onDoubleClick={e => {
           if (!isImageActive || Date.now() - lastTouchAtRef.current < 700) return;
-          if ((e.target as HTMLElement).closest('button')) return;
+          if ((e.target as HTMLElement).closest('button, [role="button"]')) return;
           zoomAt(viewRef.current.zoom > 1 ? 1 : DOUBLE_TAP_ZOOM, e.clientX, e.clientY);
         }}
         onMouseDown={e => {
           if (e.button !== 0 || viewRef.current.zoom <= 1) return;
-          if ((e.target as HTMLElement).closest('button')) return;
+          if ((e.target as HTMLElement).closest('button, [role="button"]')) return;
           e.preventDefault();
           setDragStart({
             x: e.clientX - viewRef.current.pan.x,
@@ -958,6 +1685,12 @@ export default function MediaItemLightboxModal({
             setSwipeTouchStart(null);
             setSwipeOffsetX(0);
           } else if (e.touches.length === 1) {
+            if ((e.target as HTMLElement).closest('button, [role="button"]')) {
+              tapStartRef.current = null;
+              setDragStart(null);
+              setSwipeTouchStart(null);
+              return;
+            }
             const t = e.touches[0];
             tapStartRef.current = { x: t.clientX, y: t.clientY };
             if (zoom > 1) {
@@ -1022,7 +1755,11 @@ export default function MediaItemLightboxModal({
                 triggerSlideNavigation(dx < 0 ? 1 : -1);
               }
             }
-            if (isTap && isImageActive && !(e.target as HTMLElement).closest('button')) {
+            if (
+              isTap &&
+              isImageActive &&
+              !(e.target as HTMLElement).closest('button, [role="button"]')
+            ) {
               const now = Date.now();
               const last = lastTapRef.current;
               if (last && now - last.time < 300 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 30) {
@@ -1094,7 +1831,6 @@ export default function MediaItemLightboxModal({
                 transform: `translate3d(${String(pan.x)}px, ${String(pan.y)}px, 0) scale(${String(zoom)})`,
                 transformOrigin: 'center center',
                 transition: dragStart !== null || isPinching ? 'none' : 'transform 0.12s ease-out',
-                willChange: 'transform',
                 cursor: zoom > 1 ? (dragStart !== null ? 'grabbing' : 'grab') : 'default',
               }}
             >
@@ -1107,6 +1843,121 @@ export default function MediaItemLightboxModal({
             </div>
           )}
         </div>
+        {canShowFaceLabels && lightboxImageSize && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              overflow: 'hidden',
+              pointerEvents: 'none',
+              zIndex: 2,
+            }}
+          >
+            {activeFacesWithRegions.map((face, index) => {
+              const stageWidth = viewerStageSize.width;
+              const stageHeight = viewerStageSize.height;
+              const renderedWidth = lightboxImageSize.width * zoom;
+              const renderedHeight = lightboxImageSize.height * zoom;
+              const left =
+                stageWidth / 2 + pan.x - renderedWidth / 2 +
+                (face.faceX ?? 0) * renderedWidth;
+              const top =
+                stageHeight / 2 + pan.y - renderedHeight / 2 +
+                (face.faceY ?? 0) * renderedHeight;
+              const personId = face.personId;
+              return (
+                <div
+                  key={`face-region-${face.linkId ?? index}`}
+                  role={personId !== null ? 'button' : undefined}
+                  tabIndex={personId !== null ? 0 : undefined}
+                  aria-label={personId !== null ? `Otwórz dane osoby: ${face.displayName}` : undefined}
+                  onClick={event => {
+                    event.stopPropagation();
+                    if (personId !== null) void handleOpenPersonDetails(personId);
+                  }}
+                  onKeyDown={event => {
+                    if ((event.key === 'Enter' || event.key === ' ') && personId !== null) {
+                      event.preventDefault();
+                      void handleOpenPersonDetails(personId);
+                    }
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${String(left)}px`,
+                    top: `${String(top)}px`,
+                    width: `${String((face.faceWidth ?? 0) * renderedWidth)}px`,
+                    height: `${String((face.faceHeight ?? 0) * renderedHeight)}px`,
+                    boxSizing: 'border-box',
+                    border: '1px dashed #d1d5db',
+                    pointerEvents: personId !== null ? 'auto' : 'none',
+                    cursor: personId !== null ? 'pointer' : 'default',
+                    transition: dragStart !== null || isPinching
+                      ? 'none'
+                      : 'left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out',
+                  }}
+                />
+              );
+            })}
+            {activeFacesWithRegions.map((face, index) => {
+              const stageWidth = viewerStageSize.width;
+              const stageHeight = viewerStageSize.height;
+              const renderedWidth = lightboxImageSize.width * zoom;
+              const renderedHeight = lightboxImageSize.height * zoom;
+              const faceLeft =
+                stageWidth / 2 + pan.x - renderedWidth / 2 +
+                (face.faceX ?? 0) * renderedWidth;
+              const faceTop =
+                stageHeight / 2 + pan.y - renderedHeight / 2 +
+                (face.faceY ?? 0) * renderedHeight;
+              const faceBottom = faceTop + (face.faceHeight ?? 0) * renderedHeight;
+              const labelAbove = faceTop >= 20;
+              const label = face.displayName || `Twarz ${String(index + 1)}`;
+              const personId = face.personId;
+              const labelStyle: React.CSSProperties = {
+                position: 'absolute',
+                left: `${String(faceLeft)}px`,
+                top: `${String(labelAbove ? faceTop : faceBottom)}px`,
+                transform: labelAbove ? 'translateY(-100%)' : 'none',
+                color: '#111827',
+                background: '#d1d5db',
+                borderRadius: '2px',
+                fontSize: '12px',
+                lineHeight: '16px',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                padding: '1px 5px',
+                pointerEvents: personId === null ? 'none' : 'auto',
+                transition: dragStart !== null || isPinching
+                  ? 'none'
+                  : 'left 120ms ease-out, top 120ms ease-out',
+              };
+              return (
+                personId !== null ? (
+                  <button
+                    key={face.linkId ?? index}
+                    type="button"
+                    aria-label={`Pokaż dane osoby: ${label}`}
+                    onClick={event => {
+                      event.stopPropagation();
+                      void handleOpenPersonDetails(personId);
+                    }}
+                    style={{
+                      ...labelStyle,
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span key={face.linkId ?? index} style={labelStyle}>{label}</span>
+                )
+              );
+            })}
+          </div>
+        )}
 
         {items.length > 1 && (
           <button
@@ -1121,6 +1972,8 @@ export default function MediaItemLightboxModal({
           </button>
         )}
       </div>
+      </div>
+      </div>
 
       {showDetailsDrawer && (
         <div
@@ -1129,13 +1982,24 @@ export default function MediaItemLightboxModal({
             e.stopPropagation();
           }}
         >
+          <div className={styles.detailsDrawerHeader}>
+            <strong>Szczegóły zdjęcia</strong>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              aria-label="Zamknij szczegóły zdjęcia"
+              onClick={() => setShowDetailsDrawer(false)}
+            >
+              ✕
+            </button>
+          </div>
           {errorMessage && (
             <div role="alert" style={{ color: '#dc2626', fontSize: '0.85rem', fontWeight: 600 }}>
               {errorMessage}
             </div>
           )}
 
-          {isEditingItem ? (
+          {isEditingItem ? createPortal((
             <div
               className={styles.modalBackdrop}
               style={{ zIndex: 1400 }}
@@ -1850,6 +2714,7 @@ export default function MediaItemLightboxModal({
                       >
                         <option value="MALE">M</option>
                         <option value="FEMALE">K</option>
+                        <option value="INTERSEX">I</option>
                         <option value="UNKNOWN">?</option>
                       </select>
                       <button
@@ -1927,7 +2792,7 @@ export default function MediaItemLightboxModal({
                 </footer>
               </div>
             </div>
-          ) : (
+          ), document.body) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
               {activeItem.title && (
                 <strong style={{ fontSize: '1rem' }}>{activeItem.title}</strong>
@@ -1994,7 +2859,7 @@ export default function MediaItemLightboxModal({
             </div>
           )}
 
-          {isAdmin && showVersionUpload && (
+          {isAdmin && showVersionUpload && createPortal((
             <div
               className={styles.modalBackdrop}
               style={{ zIndex: 1400 }}
@@ -2133,7 +2998,7 @@ export default function MediaItemLightboxModal({
                 </div>
               </div>
             </div>
-          )}
+          ), document.body)}
 
           {isAdmin &&
             showCropper &&
@@ -2165,6 +3030,15 @@ export default function MediaItemLightboxModal({
                   >
                     ✏️ Edytuj dane, opis, osoby, autora lub datę
                   </button>
+                  {activeItem.mediaType === 'IMAGE' && (
+                    <button
+                      type="button"
+                      onClick={handleOpenFaceTagEditor}
+                      className={styles.btnSecondary}
+                    >
+                      👤 Zaznacz osoby na zdjęciu
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2266,6 +3140,508 @@ export default function MediaItemLightboxModal({
           )}
         </div>
       )}
+      </div>
+
+      {isAdmin && isEditingFaceTags && createPortal((
+        <div className={styles.modalBackdrop} style={{ zIndex: 1460 }}>
+          <div className={styles.modalDialog} onClick={event => event.stopPropagation()}>
+            <header className={styles.modalHeader}>
+              <div>
+                <h2 style={{ margin: 0 }}>Osoby widoczne na zdjęciu</h2>
+                <span style={{ color: '#64748b', fontSize: '0.84rem' }}>
+                  Zmiany zapiszą się po wybraniu przycisku „Zapisz”.
+                </span>
+              </div>
+              <button type="button" className={styles.btnSecondary} onClick={() => setIsEditingFaceTags(false)}>
+                Anuluj
+              </button>
+            </header>
+            <div className={styles.modalBody} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div className={styles.faceTagToolbar}>
+                <button type="button" className={styles.btnSecondary} onClick={() => void handleDetectFaces()}>
+                  ✨ Wykryj twarze
+                </button>
+                <button
+                  type="button"
+                  className={isDrawingFaceTag ? styles.btnPrimary : styles.btnSecondary}
+                  onClick={() => {
+                    setFaceTagDrawTargetKey(null);
+                    setIsDrawingFaceTag(value => !value);
+                  }}
+                >
+                  ▧ {isDrawingFaceTag ? 'Zakończ rysowanie' : 'Narysuj prostokąt'}
+                </button>
+                <div className={styles.faceTagZoomControls}>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={faceTagZoomPan.view.zoom <= MIN_ZOOM}
+                    aria-label="Pomniejsz zdjęcie"
+                    onClick={() => {
+                      const bounds = faceTagViewportRef.current?.getBoundingClientRect();
+                      faceTagZoomPan.zoomAt(
+                        faceTagZoomPan.viewRef.current.zoom - 0.25,
+                        bounds ? bounds.left + bounds.width / 2 : 0,
+                        bounds ? bounds.top + bounds.height / 2 : 0
+                      );
+                    }}
+                  >−</button>
+                  <span>{String(Math.round(faceTagZoomPan.view.zoom * 100))}%</span>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={faceTagZoomPan.view.zoom >= MAX_ZOOM}
+                    aria-label="Powiększ zdjęcie"
+                    onClick={() => {
+                      const bounds = faceTagViewportRef.current?.getBoundingClientRect();
+                      faceTagZoomPan.zoomAt(
+                        faceTagZoomPan.viewRef.current.zoom + 0.25,
+                        bounds ? bounds.left + bounds.width / 2 : 0,
+                        bounds ? bounds.top + bounds.height / 2 : 0
+                      );
+                    }}
+                  >+</button>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    disabled={faceTagZoomPan.view.zoom === MIN_ZOOM}
+                    onClick={faceTagZoomPan.reset}
+                  >Resetuj widok</button>
+                </div>
+              </div>
+              {faceTagNotice && <div role="status" style={{ color: '#1d4ed8', fontSize: '0.86rem' }}>{faceTagNotice}</div>}
+              {faceTagSaving && <div role="status" style={{ color: '#64748b', fontSize: '0.82rem' }}>Zapisywanie oznaczeń…</div>}
+              {faceTagError && <div role="alert" style={{ color: '#dc2626', fontSize: '0.86rem' }}>{faceTagError}</div>}
+              <div
+                ref={setFaceTagViewportRef}
+                className={styles.faceTagViewport}
+                data-testid="face-tag-viewport"
+                onPointerMove={event => { event.stopPropagation(); handleFacePointerMove(event); }}
+                onPointerUp={event => { event.stopPropagation(); handleFacePointerUp(event); }}
+                onTouchStart={handleFaceTagTouchStart}
+                onTouchMove={handleFaceTagTouchMove}
+                onTouchEnd={handleFaceTagTouchEnd}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: faceTagBaseHeight === null
+                    ? '55vh'
+                    : `${String(Math.min(faceTagBaseHeight, viewportSize.height * 0.55))}px`,
+                  maxHeight: '55vh',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  background: '#fff',
+                  touchAction: 'none',
+                  overscrollBehavior: 'contain',
+                }}
+              >
+                <div
+                  style={{
+                    position: 'relative',
+                    flex: '0 0 auto',
+                    width: `${String(faceTagBaseWidth)}px`,
+                    height: faceTagBaseHeight === null
+                      ? undefined
+                      : `${String(faceTagBaseHeight)}px`,
+                    transform: `translate3d(${String(faceTagZoomPan.view.pan.x)}px, ${String(faceTagZoomPan.view.pan.y)}px, 0) scale(${String(faceTagZoomPan.view.zoom)})`,
+                    transformOrigin: 'center center',
+                    transition: isFaceTagPanning || isFaceTagPinching
+                      ? 'none'
+                      : 'transform 120ms ease-out',
+                  }}
+                >
+                  <div
+                    ref={faceTagStageRef}
+                    data-testid="face-tag-canvas"
+                    onPointerDown={event => { event.stopPropagation(); handleFacePointerDown(event); }}
+                    onMouseDown={event => event.stopPropagation()}
+                    onMouseMove={event => event.stopPropagation()}
+                    onMouseUp={event => event.stopPropagation()}
+                    style={{
+                      position: 'relative',
+                      width: `${String(faceTagBaseWidth)}px`,
+                      height: faceTagBaseHeight === null
+                        ? undefined
+                        : `${String(faceTagBaseHeight)}px`,
+                      cursor: isDrawingFaceTag
+                        ? 'crosshair'
+                        : faceTagZoomPan.view.zoom > 1
+                          ? (isFaceTagPanning ? 'grabbing' : 'grab')
+                          : 'default',
+                      touchAction: 'none',
+                      userSelect: 'none',
+                    }}
+                  >
+                  <img
+                    src={faceTagImageUrl}
+                    alt={activeItem.title ?? activeItem.fileName}
+                    draggable={false}
+                    onLoad={event => {
+                      const image = event.currentTarget;
+                      setFaceTagImageDimensions({
+                        src: faceTagImageUrl,
+                        width: image.naturalWidth,
+                        height: image.naturalHeight,
+                      });
+                    }}
+                    style={{
+                      display: 'block',
+                      width: '100%',
+                      height: faceTagBaseHeight === null ? 'auto' : '100%',
+                      objectFit: 'contain',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  </div>
+                </div>
+                {faceTagBaseHeight !== null && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      pointerEvents: 'none',
+                      zIndex: 2,
+                    }}
+                  >
+                    {faceTags.map((tag, index) => {
+                      if (!tag.hasRectangle) return null;
+                      const renderedWidth = faceTagBaseWidth * faceTagZoomPan.view.zoom;
+                      const renderedHeight = faceTagBaseHeight * faceTagZoomPan.view.zoom;
+                      const viewportWidth = faceTagViewportRef.current?.clientWidth ?? 0;
+                      const viewportHeight = faceTagViewportRef.current?.clientHeight ?? 0;
+                      const left =
+                        viewportWidth / 2 + faceTagZoomPan.view.pan.x -
+                        renderedWidth / 2 + tag.x * renderedWidth;
+                      const top =
+                        viewportHeight / 2 + faceTagZoomPan.view.pan.y -
+                        renderedHeight / 2 + tag.y * renderedHeight;
+                      const personId = tag.personId;
+                      return (
+                        <div
+                          key={`region-${tag.key}`}
+                          data-face-tag-key={tag.key}
+                          onPointerDown={event => handleFaceRectPointerDown(event, tag, 'move')}
+                          onClick={event => {
+                            event.stopPropagation();
+                            const isResizeHandle =
+                              event.target instanceof HTMLElement &&
+                              event.target.closest('[data-face-tag-resize]') !== null;
+                            if (faceTagSuppressClickRef.current || isResizeHandle) {
+                              faceTagSuppressClickRef.current = false;
+                              return;
+                            }
+                            if (personId !== null) void handleOpenPersonDetails(personId);
+                          }}
+                          onKeyDown={event => {
+                            const isResizeHandle =
+                              event.target instanceof HTMLElement &&
+                              event.target.closest('[data-face-tag-resize]') !== null;
+                            if (
+                              (event.key === 'Enter' || event.key === ' ') &&
+                              personId !== null &&
+                              !isResizeHandle
+                            ) {
+                              event.preventDefault();
+                              void handleOpenPersonDetails(personId);
+                            }
+                          }}
+                          role={personId !== null ? 'button' : undefined}
+                          tabIndex={personId !== null ? 0 : undefined}
+                          aria-label={personId !== null ? `Otwórz dane osoby: ${tag.personName ?? 'osoba'}` : undefined}
+                          style={{
+                            position: 'absolute',
+                            left: `${String(left)}px`,
+                            top: `${String(top)}px`,
+                            width: `${String(tag.width * renderedWidth)}px`,
+                            height: `${String(tag.height * renderedHeight)}px`,
+                            boxSizing: 'border-box',
+                            border: '1px dashed #d1d5db',
+                            cursor: 'move',
+                            touchAction: 'none',
+                            pointerEvents: 'auto',
+                            transition: isFaceTagPanning || isFaceTagPinching || faceTagRectDragRef.current
+                              ? 'none'
+                              : 'left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            data-face-tag-resize
+                            aria-label={`Zmień rozmiar zaznaczenia twarzy ${String(index + 1)}`}
+                            onPointerDown={event => handleFaceRectPointerDown(event, tag, 'resize')}
+                            style={{
+                              position: 'absolute',
+                              right: '-7px',
+                              bottom: '-7px',
+                              display: 'block',
+                              boxSizing: 'border-box',
+                              appearance: 'none',
+                              width: '14px',
+                              height: '14px',
+                              minWidth: '14px',
+                              minHeight: '14px',
+                              margin: 0,
+                              padding: 0,
+                              border: '1px solid #6b7280',
+                              borderRadius: '50%',
+                              background: '#d1d5db',
+                              boxShadow: 'none',
+                              fontSize: 0,
+                              lineHeight: 0,
+                              cursor: 'nwse-resize',
+                              touchAction: 'none',
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                    {draftFaceTag && (() => {
+                      const renderedWidth = faceTagBaseWidth * faceTagZoomPan.view.zoom;
+                      const renderedHeight = faceTagBaseHeight * faceTagZoomPan.view.zoom;
+                      const viewportWidth = faceTagViewportRef.current?.clientWidth ?? 0;
+                      const viewportHeight = faceTagViewportRef.current?.clientHeight ?? 0;
+                      return (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: `${String(viewportWidth / 2 + faceTagZoomPan.view.pan.x - renderedWidth / 2 + draftFaceTag.x * renderedWidth)}px`,
+                            top: `${String(viewportHeight / 2 + faceTagZoomPan.view.pan.y - renderedHeight / 2 + draftFaceTag.y * renderedHeight)}px`,
+                            width: `${String(draftFaceTag.width * renderedWidth)}px`,
+                            height: `${String(draftFaceTag.height * renderedHeight)}px`,
+                            boxSizing: 'border-box',
+                            border: '1px dashed #d1d5db',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                      );
+                    })()}
+                    {faceTags.map((tag, index) => {
+                      if (!tag.hasRectangle) return null;
+                      const renderedWidth = faceTagBaseWidth * faceTagZoomPan.view.zoom;
+                      const renderedHeight = faceTagBaseHeight * faceTagZoomPan.view.zoom;
+                      const viewportWidth = faceTagViewportRef.current?.clientWidth ?? 0;
+                      const viewportHeight = faceTagViewportRef.current?.clientHeight ?? 0;
+                      const personId = tag.personId;
+                      const label = tag.personName ?? `Twarz ${String(index + 1)}`;
+                      const labelStyle = {
+                        left: `${String(
+                          viewportWidth / 2 +
+                          faceTagZoomPan.view.pan.x -
+                          renderedWidth / 2 +
+                          tag.x * renderedWidth
+                        )}px`,
+                        top: `${String(
+                          viewportHeight / 2 +
+                          faceTagZoomPan.view.pan.y -
+                          renderedHeight / 2 +
+                          (tag.y + (tag.y < 0.08 ? tag.height : 0)) * renderedHeight
+                        )}px`,
+                        transform: tag.y < 0.08 ? 'translateY(2px)' : 'translateY(-100%)',
+                        pointerEvents: tag.personId !== null ? 'auto' : 'none',
+                        cursor: tag.personId !== null ? 'pointer' : 'default',
+                        border: tag.personId !== null ? 'none' : undefined,
+                        textAlign: tag.personId !== null ? 'left' : undefined,
+                        fontFamily: tag.personId !== null ? 'inherit' : undefined,
+                      } as const;
+                      return personId !== null ? (
+                        <button
+                          key={`label-${tag.key}`}
+                          type="button"
+                          className={styles.faceTagCanvasLabel}
+                          data-testid="face-tag-canvas-label"
+                          aria-label={`Pokaż dane osoby: ${label}`}
+                          onClick={event => {
+                            event.stopPropagation();
+                            void handleOpenPersonDetails(personId);
+                          }}
+                          style={labelStyle}
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        <span
+                          key={`label-${tag.key}`}
+                          className={styles.faceTagCanvasLabel}
+                          data-testid="face-tag-canvas-label"
+                          style={labelStyle}
+                        >
+                          {label}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className={styles.faceTagList}>
+                {faceTags.length === 0 && (
+                  <div style={{ color: '#64748b', fontSize: '0.86rem' }}>
+                    Nie ma jeszcze zaznaczonych twarzy. Wykryj je lub narysuj prostokąty na zdjęciu.
+                  </div>
+                )}
+                {faceTags.map((tag, index) => (
+                  <div key={tag.key} className={styles.faceTagRow}>
+                    <div className={styles.faceTagIdentity}>
+                      <strong className={styles.faceTagTitle}>Twarz {String(index + 1)}</strong>
+                      <PersonPickerModal
+                        title={`Przypisz osobę do twarzy ${String(index + 1)}`}
+                        buttonLabel="Przypisz osobę"
+                        selectedLabel={tag.personName ?? undefined}
+                        buttonClassName={styles.btnSecondary}
+                        onSelect={person => {
+                          const name = `${person.givenName ?? ''} ${person.surname ?? ''}`.trim();
+                          updateFaceTagDrafts(current => current.map(item => item.key === tag.key
+                            ? {
+                              ...item,
+                              personId: person.id,
+                              personName: name || `Osoba #${String(person.id)}`,
+                              personText: null,
+                              personSex: person.sex,
+                            }
+                            : item));
+                          setFaceTagManualPersonDraft(null);
+                        }}
+                      />
+                      {!tag.hasRectangle && (
+                        <span style={{ color: '#64748b', fontSize: '0.82rem' }}>Brak prostokąta</span>
+                      )}
+                    </div>
+                    <div className={styles.faceTagActions}>
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        onClick={() => {
+                          if (faceTagManualPersonDraft?.key === tag.key) {
+                            setFaceTagManualPersonDraft(null);
+                            return;
+                          }
+                          setFaceTagManualPersonDraft({
+                            key: tag.key,
+                            name: tag.personText ?? '',
+                            sex: tag.personSex ?? 'UNKNOWN',
+                          });
+                        }}
+                      >
+                        {faceTagManualPersonDraft?.key === tag.key ? 'Anuluj wpis' : 'Osoba spoza bazy'}
+                      </button>
+                      {!tag.hasRectangle && (
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          onClick={() => {
+                            setFaceTagDrawTargetKey(tag.key);
+                            setIsDrawingFaceTag(true);
+                          }}
+                        >
+                          Dodaj prostokąt
+                        </button>
+                      )}
+                      {tag.personId !== null || tag.personText ? (
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          onClick={() => {
+                            updateFaceTagDrafts(current => current.map(item => item.key === tag.key
+                              ? { ...item, personId: null, personName: null, personText: null, personSex: null }
+                              : item));
+                            setFaceTagManualPersonDraft(null);
+                          }}
+                        >
+                          Wyczyść osobę
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={styles.btnDanger}
+                        aria-label={`Usuń zaznaczenie twarzy ${String(index + 1)}`}
+                        onClick={() => {
+                          if (!tag.hasRectangle && (tag.personId !== null || tag.personText)) {
+                            updateFaceTagDrafts(current => current.filter(item => item.key !== tag.key));
+                            return;
+                          }
+                          if (tag.personId !== null || tag.personText) {
+                            updateFaceTagDrafts(current => current.map(item => item.key === tag.key
+                              ? { ...item, x: 0, y: 0, width: 0, height: 0, hasRectangle: false }
+                              : item));
+                          } else {
+                            updateFaceTagDrafts(current => current.filter(item => item.key !== tag.key));
+                          }
+                        }}
+                      >
+                        {tag.hasRectangle ? 'Usuń prostokąt' : 'Usuń osobę'}
+                      </button>
+                    </div>
+                    {faceTagManualPersonDraft?.key === tag.key && (
+                      <div className={styles.faceTagManualForm}>
+                        <input
+                          type="text"
+                          aria-label={`Imię i nazwisko lub opis osoby spoza bazy dla twarzy ${String(index + 1)}`}
+                          placeholder="Imię i nazwisko lub np. Fotograf z Lublina"
+                          value={faceTagManualPersonDraft.name}
+                          onChange={event => setFaceTagManualPersonDraft(current =>
+                            current?.key === tag.key
+                              ? { ...current, name: event.target.value }
+                              : current
+                          )}
+                          className={styles.input}
+                        />
+                        <select
+                          aria-label={`Płeć osoby spoza bazy dla twarzy ${String(index + 1)}`}
+                          value={faceTagManualPersonDraft.sex}
+                          onChange={event => setFaceTagManualPersonDraft(current =>
+                            current?.key === tag.key
+                              ? { ...current, sex: event.target.value as PersonSex }
+                              : current
+                          )}
+                          className={styles.input}
+                        >
+                          <option value="MALE">Mężczyzna</option>
+                          <option value="FEMALE">Kobieta</option>
+                          <option value="INTERSEX">Interpłciowa</option>
+                          <option value="UNKNOWN">Nieznana</option>
+                        </select>
+                        <button
+                          type="button"
+                          className={styles.btnPrimary}
+                          disabled={!faceTagManualPersonDraft.name.trim()}
+                          onClick={() => {
+                            const fullName = faceTagManualPersonDraft.name.trim();
+                            updateFaceTagDrafts(current => current.map(item => item.key === tag.key
+                              ? {
+                                ...item,
+                                personId: null,
+                                personName: fullName,
+                                personText: fullName,
+                                personSex: faceTagManualPersonDraft.sex,
+                              }
+                              : item));
+                            setFaceTagManualPersonDraft(null);
+                          }}
+                        >
+                          Przypisz
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <footer className={styles.modalFooter} style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                disabled={faceTagSaving}
+                onClick={() => { void handleApplyFaceTags(); }}
+              >
+                {faceTagSaving ? 'Zapisywanie…' : 'Zapisz'}
+              </button>
+            </footer>
+          </div>
+        </div>
+      ), document.body)}
 
       {isAdmin && editingVersionId !== null && (
         <div
@@ -2506,6 +3882,17 @@ export default function MediaItemLightboxModal({
             </div>
           </div>
         </div>
+      )}
+
+      {selectedPersonId !== null && (
+        <PersonDetailsModal
+          person={selectedPersonDetails ? { ...selectedPersonDetails, privateRecord: false } : null}
+          onClose={closePersonDetails}
+          isLoading={isLoadingSelectedPerson}
+          error={selectedPersonError}
+          showTreeLink
+          zIndex={1600}
+        />
       )}
     </div>
   );

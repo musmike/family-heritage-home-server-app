@@ -16,4 +16,8 @@ public class SaveMediaPersonLinkRequestDto {
     private PersonSex personSex;
     // "DEPICTED", "RELATED", "AUTHOR"
     private String linkType;
+    private Double faceX;
+    private Double faceY;
+    private Double faceWidth;
+    private Double faceHeight;
 }

@@ -4,17 +4,20 @@ import com.musmike.familyheritage.common.dto.ErrorResponse;
 import com.musmike.familyheritage.media.dto.BulkUnlinkMediaRequestDto;
 import com.musmike.familyheritage.media.dto.BulkUpdateMediaRequestDto;
 import com.musmike.familyheritage.media.dto.EventMediaOverviewDto;
+import com.musmike.familyheritage.media.dto.FaceDetectionResponseDto;
 import com.musmike.familyheritage.media.dto.LinkExistingMediaRequestDto;
 import com.musmike.familyheritage.media.dto.MediaCollectionDto;
 import com.musmike.familyheritage.media.dto.MediaFilenamePreviewDto;
 import com.musmike.familyheritage.media.dto.MediaGalleryPageDto;
 import com.musmike.familyheritage.media.dto.MediaItemDto;
 import com.musmike.familyheritage.media.dto.SaveMediaCollectionRequestDto;
+import com.musmike.familyheritage.media.dto.SaveMediaPersonLinkRequestDto;
 import com.musmike.familyheritage.media.dto.UpdateMediaItemRequestDto;
 import com.musmike.familyheritage.media.dto.UpdateMediaVersionRequestDto;
 import com.musmike.familyheritage.media.model.enums.MediaPrimaryContext;
 import com.musmike.familyheritage.media.model.enums.MediaType;
 import com.musmike.familyheritage.media.service.MediaService;
+import com.musmike.familyheritage.media.service.MediaFaceDetectionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -41,6 +44,22 @@ import java.util.concurrent.TimeUnit;
 public class MediaController {
 
     private final MediaService mediaService;
+    private final MediaFaceDetectionService mediaFaceDetectionService;
+
+    @PutMapping("/{mediaId:\\d+}/face-tags")
+    public ResponseEntity<MediaItemDto> updateMediaFaceTags(
+            @PathVariable Long mediaId,
+            @RequestBody List<SaveMediaPersonLinkRequestDto> faceTags
+    ) {
+        ensureAdmin();
+        return ResponseEntity.ok(mediaService.updateMediaFaceTags(mediaId, faceTags));
+    }
+
+    @PostMapping(path = "/face-detect", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<FaceDetectionResponseDto> detectFaces(@RequestParam("file") MultipartFile file) {
+        ensureAdmin();
+        return ResponseEntity.ok(mediaFaceDetectionService.detect(file));
+    }
 
     @GetMapping("/gallery")
     public ResponseEntity<MediaGalleryPageDto> getGalleryPage(

@@ -33,6 +33,18 @@ public class MediaPersonLink {
     @Column(name = "person_sex", length = 20)
     private PersonSex personSex;
 
+    @Column(name = "face_x")
+    private Double faceX;
+
+    @Column(name = "face_y")
+    private Double faceY;
+
+    @Column(name = "face_width")
+    private Double faceWidth;
+
+    @Column(name = "face_height")
+    private Double faceHeight;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "link_type", nullable = false, length = 30)
     private MediaPersonLinkType linkType = MediaPersonLinkType.DEPICTED;

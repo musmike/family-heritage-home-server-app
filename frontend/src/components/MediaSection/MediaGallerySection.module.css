@@ -549,6 +549,30 @@
   gap: 0.45rem;
 }
 
+.viewerLayout {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.viewerMain {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.viewerContent {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .viewerStage {
   flex: 1;
   position: relative;
@@ -558,7 +582,13 @@
   overflow: hidden;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   touch-action: none;
+}
+
+.detailsToggleButton {
+  white-space: nowrap;
 }
 
 .navArrowBtn {
@@ -594,14 +624,39 @@
 .detailsDrawer {
   background-color: #ffffff;
   color: #0f172a;
-  border-top: 1px solid #cbd5e1;
+  border-left: 1px solid #cbd5e1;
   padding: 1rem 1.25rem;
-  max-height: 52vh;
+  width: min(360px, 32vw);
+  flex: 0 0 min(360px, 32vw);
+  min-height: 0;
   overflow-y: auto;
   z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.detailsDrawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.faceTagCanvasLabel {
+  position: absolute;
+  z-index: 2;
+  color: #111827;
+  background: #d1d5db;
+  border-radius: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  padding: 1px 5px;
+  pointer-events: none;
 }
 
 .breakableCode {
@@ -621,6 +676,93 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
+}
+
+.faceTagToolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.65rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.faceTagZoomControls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid #cbd5e1;
+}
+
+.faceTagZoomControls > span {
+  min-width: 3.5rem;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.faceTagList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.faceTagViewport {
+  flex: 0 0 auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.faceTagViewport::-webkit-scrollbar {
+  display: none;
+}
+
+.faceTagRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.6rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.faceTagTitle {
+  color: #1e293b;
+}
+
+.faceTagIdentity,
+.faceTagActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.faceTagIdentity {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.faceTagActions {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.faceTagManualForm {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 0.8fr) auto;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
 }
 
 .btnPrimary {
@@ -794,6 +936,65 @@
     width: 100%;
     height: 130px;
   }
+
+  .faceTagZoomControls {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .faceTagRow {
+    justify-content: flex-start;
+  }
+
+  .faceTagIdentity,
+  .faceTagActions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .faceTagManualForm {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .faceTagManualForm > button {
+    grid-column: 1 / -1;
+  }
+
+  .viewerContent {
+    flex-direction: column;
+  }
+
+  .viewerStage {
+    flex: 1 1 0;
+    width: 100%;
+    height: auto;
+  }
+
+  .viewerLayout {
+    flex-direction: column;
+    position: relative;
+  }
+
+  .viewerMain {
+    flex: 1 1 auto;
+  }
+
+  .detailsDrawer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: min(65dvh, 560px);
+    flex: 0 0 auto;
+    border-left: 0;
+    border-top: 1px solid #cbd5e1;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.24);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+  }
+
 }
 
 @keyframes slideInFromRight {

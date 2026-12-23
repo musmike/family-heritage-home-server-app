@@ -1,9 +1,9 @@
 import { useState, useEffect, useLayoutEffect, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
 import { biographyApi } from '../../api/biographyApi';
 import Loader from '../Loader/Loader';
 import PersonAvatar from '../PersonAvatar/PersonAvatar';
 import styles from './AncestorTree.module.css';
+import PersonDetailsModal from '../PersonDetailsModal';
 import type { AncestorTreeNodeDto, PersonSex } from '../../types/biography';
 
 interface AncestorTreeProps {
@@ -11,18 +11,6 @@ interface AncestorTreeProps {
   mode: 'biography' | 'full-tree';
   onSelectProband?: (personId: number) => void;
 }
-
-const formatPolishAge = (age: number | null, approximate: boolean): string | null => {
-  if (age === null) return null;
-  const prefix = approximate ? 'ok. ' : '';
-  if (age === 1) return `${prefix}1 rok`;
-  const rem10 = age % 10;
-  const rem100 = age % 100;
-  if (rem10 >= 2 && rem10 <= 4 && (rem100 < 12 || rem100 > 14)) {
-    return `${prefix}${String(age)} lata`;
-  }
-  return `${prefix}${String(age)} lat`;
-};
 
 const formatCompactYears = (node: AncestorTreeNodeDto): string => {
   if (node.privateRecord) {
@@ -298,10 +286,6 @@ export default function AncestorTree({
     return <div className={styles.nodeCardEmpty}>{error ?? 'Brak danych drzewa.'}</div>;
   }
 
-  const modalAge = selectedModalNode
-    ? formatPolishAge(selectedModalNode.age, selectedModalNode.ageApproximate)
-    : null;
-
   const probandChildren = treeRoot.children ?? [];
 
   return (
@@ -364,135 +348,23 @@ export default function AncestorTree({
         </div>
       )}
 
-      {/* PERSON DETAILS MODAL */}
       {selectedModalNode && (
-        <div
-          className={styles.modalOverlay}
-          data-testid="tree-person-modal"
-        >
-          <div
-            className={styles.modalCard}
-            onClick={e => {
-              e.stopPropagation();
-            }}
-          >
-            <div className={styles.modalHeader}>
-              <div className={styles.modalHeaderLeft}>
-                <PersonAvatar
-                  sex={selectedModalNode.sex}
-                  size="lg"
-                  avatarMediaId={selectedModalNode.avatarMediaId}
-                  avatarMediaType={selectedModalNode.avatarMediaType}
-                  avatarCropX={selectedModalNode.avatarCropX}
-                  avatarCropY={selectedModalNode.avatarCropY}
-                  avatarCropZoom={selectedModalNode.avatarCropZoom}
-                />
-                <div>
-                  <div className={styles.modalPersonName}>
-                    {selectedModalNode.givenName ?? ''} {selectedModalNode.surname ?? ''}
-                  </div>
-                  <div className={styles.modalPersonSub}>
-                    {formatCompactYears(selectedModalNode)}
-                    {modalAge ? ` • ${modalAge}` : ''}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Zamknij"
-                onClick={() => {
-                  setSelectedModalNode(null);
-                }}
-                className={styles.modalCloseBtn}
-              >
-                ✕
-              </button>
-            </div>
-
-            {!selectedModalNode.privateRecord && (
-              <div className={styles.modalBody}>
-                {(selectedModalNode.birthDateText ?? selectedModalNode.birthPlace) && (
-                  <div className={styles.modalRow}>
-                    <span className={styles.modalLabel}>Urodzenie</span>
-                    <span className={styles.modalValue}>
-                      {selectedModalNode.birthDateText ?? ''}
-                      {selectedModalNode.birthPlace
-                        ? `${selectedModalNode.birthDateText ? ', ' : ''}${selectedModalNode.birthPlace}`
-                        : ''}
-                    </span>
-                  </div>
-                )}
-                {(selectedModalNode.weddingDateText ?? selectedModalNode.weddingPlace) && (
-                  <div className={styles.modalRow}>
-                    <span className={styles.modalLabel}>Ślub</span>
-                    <span className={styles.modalValue}>
-                      {selectedModalNode.weddingDateText ?? ''}
-                      {selectedModalNode.weddingPlace
-                        ? `${selectedModalNode.weddingDateText ? ', ' : ''}${selectedModalNode.weddingPlace}`
-                        : ''}
-                    </span>
-                  </div>
-                )}
-                {selectedModalNode.lifeState === 'DECEASED' &&
-                  (selectedModalNode.deathDateText ?? selectedModalNode.deathPlace) && (
-                    <div className={styles.modalRow}>
-                      <span className={styles.modalLabel}>Śmierć</span>
-                      <span className={styles.modalValue}>
-                        {selectedModalNode.deathDateText ?? ''}
-                        {selectedModalNode.deathPlace
-                          ? `${selectedModalNode.deathDateText ? ', ' : ''}${selectedModalNode.deathPlace}`
-                          : ''}
-                      </span>
-                    </div>
-                  )}
-                {selectedModalNode.causeOfDeath && (
-                  <div className={styles.modalRow}>
-                    <span className={styles.modalLabel}>Przyczyna śmierci</span>
-                    <span className={styles.modalValue}>{selectedModalNode.causeOfDeath}</span>
-                  </div>
-                )}
-                {selectedModalNode.burialPlace && (
-                  <div className={styles.modalRow}>
-                    <span className={styles.modalLabel}>Miejsce pochówku</span>
-                    <span className={styles.modalValue}>{selectedModalNode.burialPlace}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className={styles.modalActions}>
-              {!selectedModalNode.privateRecord && (
-                <Link
-                  to={`/people/${String(selectedModalNode.id)}`}
-                  data-testid="modal-biography-link"
-                  onClick={() => {
-                    setSelectedModalNode(null);
-                  }}
-                  className={styles.modalBtnPrimary}
-                >
-                  📖 Przejdź do biografii
-                </Link>
-              )}
-
-              {mode === 'full-tree' &&
-                onSelectProband &&
-                selectedModalNode.id !== treeRoot.id && (
-                  <button
-                    type="button"
-                    data-testid="modal-set-proband-button"
-                    onClick={() => {
-                      const nextId = selectedModalNode.id;
-                      setSelectedModalNode(null);
-                      onSelectProband(nextId);
-                    }}
-                    className={styles.modalBtnSecondary}
-                  >
-                    🎯 Ustaw jako probanta
-                  </button>
-                )}
-            </div>
-          </div>
-        </div>
+        <PersonDetailsModal
+          person={selectedModalNode}
+          onClose={() => setSelectedModalNode(null)}
+          testId="tree-person-modal"
+          onSetProband={
+            mode === 'full-tree' &&
+            onSelectProband &&
+            selectedModalNode.id !== treeRoot.id
+              ? () => {
+                const nextId = selectedModalNode.id;
+                setSelectedModalNode(null);
+                onSelectProband(nextId);
+              }
+              : undefined
+          }
+        />
       )}
     </div>
   );

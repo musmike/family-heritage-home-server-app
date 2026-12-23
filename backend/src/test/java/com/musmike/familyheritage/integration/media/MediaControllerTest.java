@@ -9,11 +9,13 @@ import com.musmike.familyheritage.media.dto.BulkUpdateMediaRequestDto;
 import com.musmike.familyheritage.media.dto.LinkExistingMediaRequestDto;
 import com.musmike.familyheritage.media.dto.MediaItemDto;
 import com.musmike.familyheritage.media.dto.SaveMediaCollectionRequestDto;
+import com.musmike.familyheritage.media.dto.SaveMediaPersonLinkRequestDto;
 import com.musmike.familyheritage.media.dto.UpdateMediaItemRequestDto;
 import tools.jackson.databind.ObjectMapper;
 import com.musmike.familyheritage.integration.AbstractIntegrationTest;
 import com.musmike.familyheritage.media.model.MediaItem;
 import com.musmike.familyheritage.person.model.Person;
+import com.musmike.familyheritage.person.model.enums.PersonSex;
 import com.musmike.familyheritage.media.model.enums.MediaPrimaryContext;
 import com.musmike.familyheritage.media.repository.MediaItemRepository;
 import com.musmike.familyheritage.person.repository.PersonRepository;
@@ -408,6 +410,72 @@ class MediaControllerTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.collectionId").value(colId))
                 .andExpect(jsonPath("$.relativePath", startsWith("collections/archiwum_domowe/photos/")));
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser(username = "admin", roles = {"ADMIN"})
+    void shouldReplaceDepictedPeopleAndAllowTextOnlyAssignmentsInFaceEditor() throws Exception {
+        Person jan = new Person();
+        jan.setCachedGivenName("Jan");
+        jan.setCachedSurname("Kowalski");
+        jan = personRepository.saveAndFlush(jan);
+        Long janId = jan.getId();
+
+        MvcResult collectionResult = mockMvc.perform(post("/media/collections")
+                        .cookie(new Cookie("XSRF-TOKEN", CSRF))
+                        .header("X-XSRF-TOKEN", CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                SaveMediaCollectionRequestDto.builder().name("Face tag test").build()
+                        )))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long collectionId = objectMapper.readTree(collectionResult.getResponse().getContentAsString())
+                .get("id").asLong();
+
+        MockMultipartFile photo = new MockMultipartFile(
+                "file", "face-tags.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}
+        );
+        MvcResult uploadResult = mockMvc.perform(multipart("/media/upload")
+                        .file(photo)
+                        .param("primaryContext", "COLLECTION")
+                        .param("collectionId", String.valueOf(collectionId))
+                        .param("personIds", String.valueOf(janId))
+                        .cookie(new Cookie("XSRF-TOKEN", CSRF))
+                        .header("X-XSRF-TOKEN", CSRF))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long mediaId = objectMapper.readTree(uploadResult.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/media/{mediaId}/face-tags", mediaId)
+                        .cookie(new Cookie("XSRF-TOKEN", CSRF))
+                        .header("X-XSRF-TOKEN", CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.depictedPersons").isEmpty())
+                .andExpect(jsonPath("$.personNames").isEmpty());
+
+        MediaItem storedAfterClear = mediaItemRepository.findById(mediaId).orElseThrow();
+        assertThat(storedAfterClear.getPersons()).noneMatch(person -> person.getId().equals(janId));
+
+        SaveMediaPersonLinkRequestDto textOnlyPerson = SaveMediaPersonLinkRequestDto.builder()
+                .personText("Anna Nowak")
+                .personSex(PersonSex.FEMALE)
+                .linkType("DEPICTED")
+                .build();
+        mockMvc.perform(put("/media/{mediaId}/face-tags", mediaId)
+                        .cookie(new Cookie("XSRF-TOKEN", CSRF))
+                        .header("X-XSRF-TOKEN", CSRF)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(List.of(textOnlyPerson))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.depictedPersons", hasSize(1)))
+                .andExpect(jsonPath("$.depictedPersons[0].personId").value(nullValue()))
+                .andExpect(jsonPath("$.depictedPersons[0].displayName").value("Anna Nowak"))
+                .andExpect(jsonPath("$.depictedPersons[0].sex").value("FEMALE"))
+                .andExpect(jsonPath("$.depictedPersons[0].faceWidth").value(nullValue()));
     }
 
     @Test

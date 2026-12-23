@@ -30,6 +30,7 @@ extra["postgresql.version"] = "42.7.12"
 val mockitoAgent by configurations.creating
 
 dependencies {
+	implementation("org.openpnp:opencv:4.9.0-0")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-security")

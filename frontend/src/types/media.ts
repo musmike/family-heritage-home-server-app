@@ -29,6 +29,10 @@ export interface MediaPersonLinkDto {
   displayName: string;
   sex: PersonSex | null;
   linkType: 'DEPICTED' | 'RELATED' | 'AUTHOR';
+  faceX?: number | null;
+  faceY?: number | null;
+  faceWidth?: number | null;
+  faceHeight?: number | null;
 }
 
 export interface BulkUnlinkMediaRequestDto {
@@ -46,6 +50,17 @@ export interface SaveMediaPersonLinkRequestDto {
   personText?: string | null;
   personSex?: PersonSex | null;
   linkType: 'DEPICTED' | 'RELATED' | 'AUTHOR';
+  faceX?: number | null;
+  faceY?: number | null;
+  faceWidth?: number | null;
+  faceHeight?: number | null;
+}
+
+export interface DetectedFaceDto {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface MediaVersionDto {

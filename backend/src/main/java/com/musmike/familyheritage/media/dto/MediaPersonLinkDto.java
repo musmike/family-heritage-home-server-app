@@ -17,4 +17,8 @@ public class MediaPersonLinkDto {
     private String displayName;
     private PersonSex sex;
     private String linkType;
+    private Double faceX;
+    private Double faceY;
+    private Double faceWidth;
+    private Double faceHeight;
 }

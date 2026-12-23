@@ -2,6 +2,7 @@ import api from './axiosInstance';
 import type {
   BulkUnlinkMediaRequestDto,
   BulkUpdateMediaRequestDto,
+  DetectedFaceDto,
   EventMediaOverviewDto,
   LinkExistingMediaRequestDto,
   MediaCollectionDto,
@@ -11,6 +12,7 @@ import type {
   MediaItemDto,
   MediaPrimaryContext,
   SaveMediaCollectionRequestDto,
+  SaveMediaPersonLinkRequestDto,
   UpdateMediaItemRequestDto,
 } from '../types/media';
 
@@ -454,6 +456,25 @@ export const mediaApi = {
       payload
     );
     return response.data;
+  },
+
+  updateMediaFaceTags: async (
+    mediaId: number,
+    faceTags: SaveMediaPersonLinkRequestDto[]
+  ): Promise<MediaItemDto> => {
+    const response = await api.put<MediaItemDto>(`/media/${String(mediaId)}/face-tags`, faceTags);
+    return response.data;
+  },
+
+  detectMediaFaces: async (mediaId: number, versionId?: number | null): Promise<DetectedFaceDto[]> => {
+    const path = versionId != null
+      ? `/media/${String(mediaId)}/versions/${String(versionId)}/file`
+      : `/media/${String(mediaId)}/file`;
+    const imageResponse = await api.get<Blob>(path, { responseType: 'blob' });
+    const formData = new FormData();
+    formData.append('file', imageResponse.data, 'media-image');
+    const response = await api.post<{ faces: DetectedFaceDto[] }>('/media/face-detect', formData);
+    return response.data.faces;
   },
 
   deleteMediaVersion: async (

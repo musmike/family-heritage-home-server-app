@@ -1147,14 +1147,22 @@ public class MediaService {
                 if (linkReq.getPersonId() != null) {
                     Person p = personRepository.findById(linkReq.getPersonId()).orElse(null);
                     if (p != null) {
-                        item.getPersonLinks().add(new MediaPersonLink(item, p, lType));
+                        MediaPersonLink link = new MediaPersonLink(item, p, lType);
+                        applyFaceRectangle(link, linkReq);
+                        item.getPersonLinks().add(link);
                         if (lType != MediaPersonLinkType.AUTHOR && uniqueDbPersonIds.add(p.getId())) {
                             item.getPersons().add(p);
                         }
                     }
                 } else if (linkReq.getPersonText() != null && !linkReq.getPersonText().isBlank()) {
                     PersonSex pSex = linkReq.getPersonSex() != null ? linkReq.getPersonSex() : PersonSex.UNKNOWN;
-                    item.getPersonLinks().add(new MediaPersonLink(item, linkReq.getPersonText().trim(), pSex, lType));
+                    MediaPersonLink link = new MediaPersonLink(item, linkReq.getPersonText().trim(), pSex, lType);
+                    applyFaceRectangle(link, linkReq);
+                    item.getPersonLinks().add(link);
+                } else if (linkReq.getFaceWidth() != null) {
+                    MediaPersonLink link = new MediaPersonLink(item, (Person) null, lType);
+                    applyFaceRectangle(link, linkReq);
+                    item.getPersonLinks().add(link);
                 }
             }
         } else if (req.getPersonIds() != null) {
@@ -1549,14 +1557,22 @@ public class MediaService {
                     if (linkReq.getPersonId() != null) {
                         Person p = personRepository.findById(linkReq.getPersonId()).orElse(null);
                         if (p != null) {
-                            item.getPersonLinks().add(new MediaPersonLink(item, p, lType));
+                            MediaPersonLink link = new MediaPersonLink(item, p, lType);
+                            applyFaceRectangle(link, linkReq);
+                            item.getPersonLinks().add(link);
                             if (lType != MediaPersonLinkType.AUTHOR && uniqueDbPersonIds.add(p.getId())) {
                                 item.getPersons().add(p);
                             }
                         }
                     } else if (linkReq.getPersonText() != null && !linkReq.getPersonText().isBlank()) {
                         PersonSex pSex = linkReq.getPersonSex() != null ? linkReq.getPersonSex() : PersonSex.UNKNOWN;
-                        item.getPersonLinks().add(new MediaPersonLink(item, linkReq.getPersonText().trim(), pSex, lType));
+                        MediaPersonLink link = new MediaPersonLink(item, linkReq.getPersonText().trim(), pSex, lType);
+                        applyFaceRectangle(link, linkReq);
+                        item.getPersonLinks().add(link);
+                    } else if (linkReq.getFaceWidth() != null) {
+                        MediaPersonLink link = new MediaPersonLink(item, (Person) null, lType);
+                        applyFaceRectangle(link, linkReq);
+                        item.getPersonLinks().add(link);
                     }
                 }
             }
@@ -3119,7 +3135,8 @@ public class MediaService {
         String displayName = p != null
                 ? ((p.getCachedGivenName() != null ? p.getCachedGivenName() : "") + " "
                 + (p.getCachedSurname() != null ? p.getCachedSurname() : "")).trim()
-                : link.getPersonText();
+                : (link.getPersonText() != null ? link.getPersonText()
+                : (link.getFaceWidth() != null ? "Niezidentyfikowana twarz" : null));
         PersonSex sex = p != null ? p.getSex() : link.getPersonSex();
 
         return MediaPersonLinkDto.builder()
@@ -3129,7 +3146,102 @@ public class MediaService {
                 .displayName(displayName)
                 .sex(sex)
                 .linkType(link.getLinkType().name())
+                .faceX(link.getFaceX())
+                .faceY(link.getFaceY())
+                .faceWidth(link.getFaceWidth())
+                .faceHeight(link.getFaceHeight())
                 .build();
+    }
+
+    private void applyFaceRectangle(MediaPersonLink link, SaveMediaPersonLinkRequestDto request) {
+        link.setFaceX(request.getFaceX());
+        link.setFaceY(request.getFaceY());
+        link.setFaceWidth(request.getFaceWidth());
+        link.setFaceHeight(request.getFaceHeight());
+    }
+
+    @Transactional
+    public MediaItemDto updateMediaFaceTags(Long mediaId, List<SaveMediaPersonLinkRequestDto> faceTags) {
+        MediaItem item = mediaItemRepository.findById(mediaId)
+                .orElseThrow(() -> new IllegalArgumentException("Media item not found: " + mediaId));
+        if (item.getMediaType() != MediaType.IMAGE) {
+            throw new IllegalArgumentException("Oznaczanie twarzy jest dostępne tylko dla zdjęć.");
+        }
+
+        List<MediaPersonLink> previousDepictedLinks = item.getPersonLinks().stream()
+                .filter(link -> link.getLinkType() == MediaPersonLinkType.DEPICTED)
+                .toList();
+        Set<Long> previousDepictedPersonIds = previousDepictedLinks.stream()
+                .filter(link -> link.getPerson() != null)
+                .map(link -> link.getPerson().getId())
+                .collect(Collectors.toSet());
+        if (previousDepictedLinks.isEmpty()) {
+            Set<Long> relatedPersonIds = item.getPersonLinks().stream()
+                    .filter(link -> link.getLinkType() == MediaPersonLinkType.RELATED && link.getPerson() != null)
+                    .map(link -> link.getPerson().getId())
+                    .collect(Collectors.toSet());
+            item.getPersons().stream()
+                    .map(Person::getId)
+                    .filter(personId -> !relatedPersonIds.contains(personId))
+                    .forEach(previousDepictedPersonIds::add);
+        }
+        item.getPersonLinks().removeIf(link -> link.getLinkType() == MediaPersonLinkType.DEPICTED);
+        for (Long previousPersonId : previousDepictedPersonIds) {
+            boolean stillLinkedElsewhere = item.getPersonLinks().stream()
+                    .anyMatch(link -> link.getPerson() != null
+                            && link.getPerson().getId().equals(previousPersonId)
+                            && link.getLinkType() != MediaPersonLinkType.AUTHOR);
+            if (!stillLinkedElsewhere) {
+                item.getPersons().removeIf(person -> person.getId().equals(previousPersonId));
+            }
+        }
+        for (SaveMediaPersonLinkRequestDto tag : Optional.ofNullable(faceTags).orElseGet(List::of)) {
+            boolean hasAnyRectangleValue = tag.getFaceX() != null || tag.getFaceY() != null
+                    || tag.getFaceWidth() != null || tag.getFaceHeight() != null;
+            boolean hasCompleteRectangle = tag.getFaceX() != null && tag.getFaceY() != null
+                    && tag.getFaceWidth() != null && tag.getFaceHeight() != null;
+            if (hasAnyRectangleValue && !hasCompleteRectangle) {
+                throw new IllegalArgumentException("Prostokąt twarzy musi zawierać wszystkie współrzędne.");
+            }
+            if (hasCompleteRectangle) {
+                double x = tag.getFaceX();
+                double y = tag.getFaceY();
+                double width = tag.getFaceWidth();
+                double height = tag.getFaceHeight();
+                if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(width) || !Double.isFinite(height)
+                        || x < 0 || y < 0 || width <= 0 || height <= 0
+                        || x + width > 1.00001 || y + height > 1.00001) {
+                    throw new IllegalArgumentException("Pozycja prostokąta twarzy jest nieprawidłowa.");
+                }
+            }
+
+            Person person = tag.getPersonId() == null ? null : personRepository.findById(tag.getPersonId())
+                    .orElseThrow(() -> new IllegalArgumentException("Nie znaleziono wskazanej osoby."));
+            String personText = tag.getPersonText() == null ? null : tag.getPersonText().trim();
+            if (person == null && (personText == null || personText.isBlank()) && !hasCompleteRectangle) {
+                continue;
+            }
+
+            MediaPersonLink link;
+            if (person != null) {
+                link = new MediaPersonLink(item, person, MediaPersonLinkType.DEPICTED);
+            } else if (personText != null && !personText.isBlank()) {
+                PersonSex personSex = tag.getPersonSex() != null ? tag.getPersonSex() : PersonSex.UNKNOWN;
+                link = new MediaPersonLink(item, personText, personSex, MediaPersonLinkType.DEPICTED);
+            } else {
+                link = new MediaPersonLink(item, (Person) null, MediaPersonLinkType.DEPICTED);
+            }
+            if (hasCompleteRectangle) {
+                applyFaceRectangle(link, tag);
+            }
+            item.getPersonLinks().add(link);
+            if (person != null) {
+                item.getPersons().add(person);
+            }
+        }
+
+        mediaItemRepository.saveAndFlush(item);
+        return toDto(item, true, loadUserCodeTranslations());
     }
 
     private MediaVersionDto toVersionDto(MediaVersion v, boolean isAdmin) {
